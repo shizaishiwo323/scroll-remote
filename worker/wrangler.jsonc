@@ -1,0 +1,17 @@
+{
+  // Copy and adjust: name, routes, vars. Deploy with `npx wrangler deploy` from this folder.
+  "name": "scroll-remote",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-11-01",
+  // run_worker_first: screen pages must pass the token check before static files are served
+  "assets": { "directory": "../public", "binding": "ASSETS", "html_handling": "auto-trailing-slash", "not_found_handling": "none", "run_worker_first": true },
+  "durable_objects": { "bindings": [ { "name": "ROOM", "class_name": "Room" } ] },
+  "migrations": [ { "tag": "v1", "new_sqlite_classes": ["Room"] } ],
+  "vars": {
+    "PUBLIC_ROOMS": "1",   // "1" = public demo: anyone can create a room. Remove and set the ADMIN_KEY secret for private use.
+    "MAX_HOURS": "24",     // longest lifetime of a screen link
+    "SCREEN_HOSTS": ""     // optional, e.g. "k3f9x2.example.com,q8m1z7.example.com"
+  },
+  // "routes": [ { "pattern": "slides.example.com", "custom_domain": true } ],
+  "workers_dev": true
+}

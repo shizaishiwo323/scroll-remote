@@ -1,0 +1,7 @@
+node_modules/
+.wrangler/
+worker/.wrangler/
+worker/wrangler.deploy.jsonc
+docs/qa/
+.dev.vars
+*.log

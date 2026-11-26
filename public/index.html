@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Scroll Remote · 手机遥控的滚动式演示</title>
+<meta name="description" content="Scroll-driven presentation with a phone remote: the presenter scrolls on a phone, a full-screen stage on the projector follows in real time.">
+<meta name="theme-color" content="#070A10">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<nav class="topbar" aria-label="Toolbar">
+  <span class="brand">Scroll&nbsp;Remote</span>
+  <button class="tbtn" id="bLang" type="button">EN</button>
+  <button class="tbtn pbtn" id="bPresent" type="button" hidden>放映</button>
+</nav>
+<div class="ppanel" id="ppanel" hidden role="dialog"></div>
+<div class="sstat" id="sstat" hidden></div>
+
+<div class="app">
+  <main class="story" id="story">
+    <header class="intro">
+      <div class="eyebrow">Open-source demo</div>
+      <h1 id="h1"></h1>
+      <p class="sub" id="sub"></p>
+      <div class="howto" id="howto"></div>
+    </header>
+    <div id="steps"></div>
+    <div class="end" id="end"></div>
+  </main>
+  <section class="stagewrap" aria-label="Stage">
+    <div class="expbg"></div>
+    <div class="stage" id="stage">
+      <canvas id="gl"></canvas><canvas id="ov"></canvas>
+      <div class="exp-ic" aria-hidden="true">⤢</div>
+      <div class="hud" id="hud">
+        <button id="bReset" type="button">⟲</button>
+        <button id="bIn" type="button">＋</button>
+        <button id="bOut" type="button">－</button>
+      </div>
+      <div class="loading" id="loading"><b>Loading…</b></div>
+    </div>
+    <div class="pinfo"><span class="pn" id="pN">01</span><span class="pt" id="pT"></span><span class="pc" id="pC"></span></div>
+    <div class="expbar"><button id="ePrev" type="button">‹</button><span class="ec" id="eC"></span><button id="eClose" type="button">✕</button><button id="eNext" type="button">›</button></div>
+    <div class="timeline">
+      <div class="tlrow"><span class="now" id="tlNow"></span><span class="cnt" id="tlCnt"></span></div>
+      <div class="bar" id="bar" role="slider" tabindex="0" aria-label="Progress"><div class="head" id="head"></div></div>
+    </div>
+  </section>
+</div>
+
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
+<script type="module" src="./js/main.js"></script>
+</body>
+</html>
