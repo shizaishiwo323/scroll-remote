@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Scroll Remote">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#101a33"/><stop offset="1" stop-color="#060912"/></linearGradient>
+    <radialGradient id="halo" cx="50%" cy="38%" r="55%"><stop offset="0" stop-color="#7cc4ff" stop-opacity=".22"/><stop offset="1" stop-color="#7cc4ff" stop-opacity="0"/></radialGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="3.2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  </defs>
+  <rect width="256" height="256" rx="58" fill="url(#bg)"/>
+  <rect width="256" height="256" rx="58" fill="url(#halo)"/>
+  <rect x="1.5" y="1.5" width="253" height="253" rx="56.5" fill="none" stroke="#2a3558" stroke-width="3"/>
+  <g transform="translate(12.8 11) scale(.9)" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <!-- 3D cube -->
+    <g filter="url(#glow)">
+      <path d="M128 26 L162.6 46 L128 66 L93.4 46 Z" fill="#7cc4ff" fill-opacity=".22" stroke="#7cc4ff" stroke-width="6"/>
+      <path d="M93.4 46 L128 66 L128 106 L93.4 86 Z" fill="#f2b84b" fill-opacity=".16" stroke="#f2b84b" stroke-width="6"/>
+      <path d="M162.6 46 L128 66 L128 106 L162.6 86 Z" fill="#f2b84b" fill-opacity=".32" stroke="#f2b84b" stroke-width="6"/>
+    </g>
+    <!-- signal from phone to cube -->
+    <path d="M128 112 C128 124 109 122 109 130 S128 134 128 142" stroke="#7cc4ff" stroke-width="5" filter="url(#glow)"/>
+    <!-- phone -->
+    <rect x="93" y="144" width="70" height="104" rx="15" stroke="#f2b84b" stroke-width="7" fill="#070b16"/>
+    <path d="M119 156 H137" stroke="#e6ecf7" stroke-width="4.5"/>
+    <path d="M106 176 H150 M106 192 H140 M106 208 H146" stroke="#f2b84b" stroke-opacity=".65" stroke-width="5"/>
+    <path d="M106 226 H150" stroke="#7cc4ff" stroke-width="5"/>
+  </g>
+</svg>

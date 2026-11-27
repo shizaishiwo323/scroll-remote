@@ -1,0 +1,255 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>html,body{margin:0;background:#070a10}canvas{display:block}</style>
+<canvas id="c" width="960" height="540"></canvas>
+<script type="module">
+// Deterministic animation: window.render(t) draws the frame at time t (seconds). Used to record the README GIFs.
+import * as THREE from '../../public/vendor/three.module.min.js';
+const Q = new URLSearchParams(location.search);
+const L = Q.get('lang') || 'zh', SCENE = Q.get('scene') || 'sync';
+const W = 960, H = 540;
+const C = {bg:'#070a10', panel:'#0d1220', line:'#222c4a', amber:'#f2b84b', cyan:'#7cc4ff', green:'#5fe3a1', red:'#ff7a7a', text:'#e6ecf7', dim:'#6b7794'};
+const SANS = '"PingFang SC","Hiragino Sans GB","Helvetica Neue",Arial,sans-serif', MONO = 'Menlo,"SF Mono",monospace';
+const TX = {
+  zh: {
+    steps: ['小方块拼成一个球', '展开成一张波面', '再绕成一个环'],
+    notes: ['一千多个小方块，拼成一个球。', '往下滚，球摊开成一张波面。滚得快慢，就是动画快慢。', '再往下，波面绕成一个环。往回滚，动画倒放。'],
+    screen: '大屏 · 放映端', phone: '手机 · 控制端',
+    cap: ['手机上下滑动 · 大屏同步翻页', '手机上拖动 · 三维同步旋转', '双指缩放 · 大屏同步放大'],
+    hint: '拖动旋转 · 双指缩放',
+    shareCap: ['生成放映链接 · 大屏打开', '多台设备同时打开 · 一起同步', '到期自动断开 · 随时可作废'],
+    link: '放映链接', left: '剩余', expired: '链接已失效', expired2: '链接已失效 · 410', dev: ['投影', '平板', '手机 2'], wait: '等待连接', online: n => `${n} 个放映端在线`,
+    hdr: '有效期',
+  },
+  en: {
+    steps: ['Cubes assemble into a sphere', 'Unfold into a wave', 'Curl into a ring'],
+    notes: ['Hundreds of tiny cubes make a sphere.', 'Scroll down, and it unfolds into a wave. Scroll speed is animation speed.', 'Keep going, the wave curls into a ring. Scroll back to rewind.'],
+    screen: 'Screen · viewer', phone: 'Phone · remote',
+    cap: ['Scroll on the phone · the screen turns the page', 'Drag on the phone · the 3D model rotates', 'Pinch to zoom · the screen zooms with you'],
+    hint: 'Drag to rotate · pinch to zoom',
+    shareCap: ['Create a screen link · open it on the big screen', 'Open it on more devices · all in sync', 'Links expire on their own · revoke any time'],
+    link: 'Screen link', left: 'Time left', expired: 'Link expired', expired2: 'Link expired · 410', dev: ['Projector', 'Tablet', 'Phone 2'], wait: 'Waiting…', online: n => `${n} screen${n === 1 ? '' : 's'} online`,
+    hdr: 'Lifetime',
+  },
+}[L];
+
+// ---------- helpers ----------
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const sm = x => { x = clamp(x); return x * x * (3 - 2 * x); };
+const lerp = (a, b, t) => a + (b - a) * t;
+function kf(t, pts) {                       // smooth keyframes [[t, v], ...]
+  if (t <= pts[0][0]) return pts[0][1];
+  for (let i = 1; i < pts.length; i++) if (t <= pts[i][0]) return lerp(pts[i - 1][1], pts[i][1], sm((t - pts[i - 1][0]) / (pts[i][0] - pts[i - 1][0])));
+  return pts[pts.length - 1][1];
+}
+const cv = document.getElementById('c'), g = cv.getContext('2d');
+function rr(x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r); }
+function txt(s, x, y, {size = 14, w = 400, color = C.text, font = SANS, align = 'left', base = 'alphabetic'} = {}) {
+  g.font = `${w} ${size}px ${font}`; g.fillStyle = color; g.textAlign = align; g.textBaseline = base; g.fillText(s, x, y);
+}
+function wrap(s, maxW, size, w = 500) {
+  g.font = `${w} ${size}px ${SANS}`;
+  const toks = L === 'zh' ? [...s] : s.split(/(?<= )/), out = []; let cur = '';
+  for (const t of toks) { if (g.measureText(cur + t).width > maxW && cur && !/[，。、！？；：,.!?]/.test(t)) { out.push(cur.trim()); cur = t; } else cur += t; }
+  if (cur) out.push(cur.trim()); return out;
+}
+
+// ---------- three.js stage ----------
+const R = new THREE.WebGLRenderer({antialias: true, preserveDrawingBuffer: true});
+R.setSize(960, 540, false);
+const sc = new THREE.Scene(); sc.background = new THREE.Color(C.bg);
+const cam = new THREE.PerspectiveCamera(38, 16 / 9, .1, 50);
+sc.add(new THREE.AmbientLight(0xffffff, .55));
+const dl = new THREE.DirectionalLight(0xffffff, 2.6); dl.position.set(3, 5, 4); sc.add(dl);
+const N = 24, COUNT = N * N;
+const inst = new THREE.InstancedMesh(new THREE.BoxGeometry(.125, .125, .125), new THREE.MeshStandardMaterial({roughness: .45, metalness: .15}), COUNT);
+inst.frustumCulled = false; sc.add(inst);
+const c1 = new THREE.Color(C.cyan), c2 = new THREE.Color(C.amber), col = new THREE.Color();
+for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) inst.setColorAt(i * N + j, col.copy(c1).lerp(c2, (i / (N - 1) * .7 + j / (N - 1) * .3)));
+const shapes = [
+  (i, j, t) => { const th = (i + .5) / N * Math.PI, ph = j / N * Math.PI * 2, r = 1.3; return [r * Math.sin(th) * Math.cos(ph), r * Math.cos(th), r * Math.sin(th) * Math.sin(ph)]; },
+  (i, j, t) => { const x = (i / (N - 1) - .5) * 3.6, z = (j / (N - 1) - .5) * 3.6; return [x, .38 * Math.sin(2 * x + t * 1.6) * Math.cos(2 * z - t), z]; },
+  (i, j, t) => { const u = i / N * Math.PI * 2, v = j / N * Math.PI * 2 + t * .5, Rr = 1.15, r = .5; return [(Rr + r * Math.cos(u)) * Math.cos(v), r * Math.sin(u), (Rr + r * Math.cos(u)) * Math.sin(v)]; },
+];
+const M = new THREE.Matrix4();
+function renderStage(S, t) {
+  const a = Math.min(Math.floor(S.P), 1), e = sm(S.P - a);
+  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+    const p = shapes[a](i, j, t), q = shapes[a + 1](i, j, t);
+    M.setPosition(lerp(p[0], q[0], e), lerp(p[1], q[1], e), lerp(p[2], q[2], e)); inst.setMatrixAt(i * N + j, M);
+  }
+  inst.instanceMatrix.needsUpdate = true;
+  const d = 5.4 / S.zoom;
+  cam.position.set(d * Math.cos(S.el) * Math.sin(S.az), d * Math.sin(S.el), d * Math.cos(S.el) * Math.cos(S.az));
+  cam.lookAt(0, -.25, 0); R.render(sc, cam);
+}
+const k_of = P => Math.min(2, Math.floor(P + .5));
+
+// stage tile: 3D render + (optional) 2D overlay, like the real viewer
+function stageTile(x, y, w, h, S, overlay = true) {
+  g.drawImage(R.domElement, x, y, w, h);
+  if (!overlay) return;
+  const s = w / 620, k = k_of(S.P);
+  const gr = g.createLinearGradient(0, y + h * .55, 0, y + h); gr.addColorStop(0, 'rgba(7,10,16,0)'); gr.addColorStop(1, 'rgba(7,10,16,.85)'); g.fillStyle = gr; g.fillRect(x, y + h * .55, w, h * .45);
+  txt('0' + (k + 1), x + 16 * s, y + 28 * s, {size: 20 * s, w: 700, color: C.amber, font: MONO});
+  txt(TX.steps[k], x + 48 * s, y + 27 * s, {size: 15 * s, w: 700});
+  const lines = wrap(TX.notes[k], 330 * s, 16 * s);
+  lines.forEach((l, i) => txt(l, x + 16 * s, y + h - 46 * s - (lines.length - 1 - i) * 22 * s, {size: 16 * s, color: C.text}));
+  for (let i = 0; i < 3; i++) {
+    const bx = x + 16 * s + i * (w - 32 * s) / 3, bw = (w - 32 * s) / 3 - 4 * s;
+    g.fillStyle = '#1b2340'; rr(bx, y + h - 14 * s, bw, 4 * s, 2 * s); g.fill();
+    g.fillStyle = C.amber; rr(bx, y + h - 14 * s, bw * clamp(S.P - i + .0001), 4 * s, 2 * s); g.fill();
+  }
+}
+function segs(x, y, w, P, n = 3) {
+  for (let i = 0; i < n; i++) {
+    const bx = x + i * (w / n), bw = w / n - 4;
+    g.fillStyle = '#1b2340'; rr(bx, y, bw, 4, 2); g.fill();
+    g.fillStyle = C.amber; rr(bx, y, bw * clamp(P - i + .0001), 4, 2); g.fill();
+  }
+}
+function finger(x, y, press = 1, a = 1) {
+  g.save(); g.globalAlpha = a;
+  g.fillStyle = `rgba(255,255,255,${.18 + .22 * press})`; g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 2;
+  g.beginPath(); g.arc(x, y, 11 - 2 * press, 0, 7); g.fill(); g.stroke(); g.restore();
+}
+function pill(cx, cy, s, dot = C.amber) {
+  g.font = `600 15px ${SANS}`; const w = g.measureText(s).width + 44;
+  g.fillStyle = 'rgba(13,18,32,.92)'; g.strokeStyle = C.line; g.lineWidth = 1.5; rr(cx - w / 2, cy - 18, w, 36, 18); g.fill(); g.stroke();
+  g.fillStyle = dot; g.beginPath(); g.arc(cx - w / 2 + 20, cy, 4.5, 0, 7); g.fill();
+  txt(s, cx - w / 2 + 34, cy, {size: 15, w: 600, base: 'middle'});
+}
+function label(s, x, y, align = 'left') { txt(s.toUpperCase(), x, y, {size: 11, w: 600, color: C.dim, font: MONO, align}); }
+function monitor(x, y, w, h) {                         // bezel around a 16:9 stage tile at (x,y,w,h)
+  g.fillStyle = '#0a0f1c'; g.strokeStyle = '#2a3558'; g.lineWidth = 2; rr(x - 8, y - 8, w + 16, h + 16, 10); g.fill(); g.stroke();
+}
+function connector(x1, y1, x2, y2, t, act, n = 3) {     // dashed line with travelling pulses
+  g.save(); g.setLineDash([4, 6]); g.strokeStyle = act ? 'rgba(242,184,75,.45)' : 'rgba(107,119,148,.35)'; g.lineWidth = 1.5;
+  g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); g.restore();
+  if (!act) return;
+  for (let i = 0; i < n; i++) { const u = (t * 1.1 + i / n) % 1; g.fillStyle = C.amber; g.globalAlpha = Math.sin(u * Math.PI); g.beginPath(); g.arc(lerp(x1, x2, u), lerp(y1, y2, u), 4, 0, 7); g.fill(); g.globalAlpha = 1; }
+}
+
+// ---------- phone ----------
+function phone(x, y, w, h, S, mode, opt = {}) {
+  g.save(); g.translate(x, y);
+  g.fillStyle = '#04060b'; g.strokeStyle = '#2a3558'; g.lineWidth = 2.5; rr(0, 0, w, h, 30); g.fill(); g.stroke();
+  g.fillStyle = '#10162a'; rr(w / 2 - 22, 9, 44, 8, 4); g.fill();
+  g.beginPath(); g.roundRect(8, 24, w - 16, h - 34, 22); g.clip();
+  g.fillStyle = C.bg; g.fillRect(0, 0, w, h);
+  const px = 14, iw = w - 28, top = 32;
+  txt('Scroll Remote', px, top + 12, {size: 11, w: 700, color: C.amber, font: MONO});
+  g.fillStyle = '#0f2a22'; g.strokeStyle = '#2a7a5a'; g.lineWidth = 1; rr(w - px - 68, top, 68, 22, 8); g.fill(); g.stroke();
+  txt('● ATY6CZ', w - px - 34, top + 15, {size: 11, w: 700, color: C.green, font: MONO, align: 'center'});
+  const k = k_of(S.P);
+  if (mode < 1) {                                      // notes view
+    g.save(); g.globalAlpha = 1 - mode;
+    const cy = top + 36;
+    g.fillStyle = C.panel; g.strokeStyle = C.line; rr(px, cy, iw, 64, 10); g.fill(); g.stroke();
+    g.save(); g.beginPath(); g.roundRect(px + 6, cy + 6, 84, 47, 5); g.clip(); g.drawImage(R.domElement, px + 6, cy + 6, 84, 47); g.restore();
+    txt('0' + (k + 1), px + 100, cy + 26, {size: 20, w: 700, color: C.amber, font: MONO});
+    const tl = wrap(TX.steps[k], iw - 104, 11, 700); tl.slice(0, 2).forEach((l, i) => txt(l, px + 100, cy + 42 + i * 14, {size: 11, w: 700}));
+    segs(px, cy + 74, iw, S.P);
+    const ny = cy + 120, lh = 26;
+    g.save(); g.beginPath(); g.rect(0, cy + 90, w, h); g.clip();
+    let yy = ny - clamp(S.P, 0, 2) * 150;                 // notes scroll with the progress
+    TX.notes.forEach((s, i) => {
+      const ls = wrap(s, iw, 16, 600), a = clamp(1 - Math.abs(S.P - i) * .85, .28, 1);
+      ls.forEach((l, j) => { const ly = yy + 80 + j * lh; if (ly < cy + 112 || ly > h - 44) return; txt(l, px, ly, {size: 16, w: 600, color: `rgba(230,236,247,${a})`}); });
+      yy += 150;
+    });
+    g.restore(); g.restore();
+  }
+  if (mode > 0) {                                      // enlarged stage view (tap on the card)
+    g.save(); g.globalAlpha = mode;
+    const sy = top + 34, sh = h - 34 - top - 60, sw = iw;
+    const sxs = 960 * .5 - (540 * sw / sh) / 2;
+    g.save(); g.beginPath(); g.roundRect(px, sy, sw, sh, 10); g.clip();
+    g.drawImage(R.domElement, sxs, 0, 540 * sw / sh, 540, px, sy, sw, sh); g.restore();
+    g.strokeStyle = C.line; rr(px, sy, sw, sh, 10); g.stroke();
+    txt(TX.hint, w / 2, h - 40, {size: 11, color: C.dim, align: 'center'});
+    g.restore();
+  }
+  if (opt.fingers) opt.fingers.forEach(f => finger(f[0], f[1], f[2], f[3] ?? 1));
+  g.restore();
+}
+
+// ---------- scenes ----------
+function stateSync(t) {
+  const P = kf(t, [[0, 0], [.8, 0], [2.4, 1], [3.5, 1], [5.1, 2], [14, 2]]);
+  const idle = t < 6.5 ? .08 * Math.sin(t * .9) : 0;
+  return {P, az: kf(t, [[0, .55], [6.6, .55], [10.4, 2.15], [14, 2.15]]) + idle, el: kf(t, [[0, .38], [6.6, .38], [10.4, .62], [14, .62]]), zoom: kf(t, [[0, 1], [10.7, 1], [12, 1.4], [13.2, 1.15], [14, 1.15]])};
+}
+function sceneSync(t) {
+  const S = stateSync(t), S0 = stateSync(t - .06);
+  const act = Math.abs(S.P - S0.P) + Math.abs(S.az - S0.az) * 3 + Math.abs(S.zoom - S0.zoom) * 3 > .004;
+  renderStage(S, t);
+  // screen
+  const sx = 40, sy = 62, sw = 590, sh = 332;
+  label(TX.screen, sx - 8, 40); monitor(sx, sy, sw, sh); stageTile(sx, sy, sw, sh, S);
+  g.fillStyle = '#10162a'; g.fillRect(sx + sw / 2 - 6, sy + sh + 8, 12, 26); rr(sx + sw / 2 - 60, sy + sh + 33, 120, 8, 4); g.fill();
+  // phone
+  const pw = 210, ph = 440, pxx = 735, pyy = 54, mode = sm((t - 6.0) / .5);
+  label(TX.phone, pxx - 6, 40);
+  const fs = [];
+  if (t > 5.7 && t < 6.5) fs.push([pxx + 70, pyy + 116, sm((t - 5.7) / .15) * (1 - sm((t - 6.2) / .1)), 1 - sm((t - 6.3) / .2)]);
+  if (t >= 6.7 && t < 10.7) { const u = sm((t - 6.8) / 3.6); fs.push([pxx + pw / 2 - 45 + u * 90, pyy + 230 - u * 40 + 18 * Math.sin(u * Math.PI), 1, 1]); }
+  if (t >= 10.9 && t < 13.4) { const d = kf(t, [[10.9, 12], [12, 46], [13, 24]]), a = 1 - sm((t - 13) / .4); fs.push([pxx + pw / 2 - d, pyy + 250 + d * .6, 1, a], [pxx + pw / 2 + d, pyy + 250 - d * .6, 1, a]); }
+  phone(pxx, pyy, pw, ph, S, mode, {fingers: fs});
+  connector(sx + sw + 12, 232, pxx - 12, 232, t, act);
+  ['{ k, f, az,', 'el, zoom }'].forEach((l, i) => txt(l, (sx + sw + pxx) / 2 + 2, 208 + i * 12, {size: 9, color: C.dim, font: MONO, align: 'center'}));
+  pill(sx + sw / 2, 500, TX.cap[t < 6 ? 0 : t < 10.8 ? 1 : 2]);
+}
+const DUR = {sync: 14, share: 16};
+
+function sceneShare(t) {
+  const P = kf(t, [[0, 0], [4, 0], [5.6, 1], [7, 1], [9, 2], [16, 2]]);
+  const S = {P, az: .55 + .22 * Math.sin(t * .7) + P * .25, el: .4, zoom: 1}, S0 = {...S, P: kf(t - .06, [[0, 0], [4, 0], [5.6, 1], [7, 1], [9, 2], [16, 2]])};
+  const tExp = 13, dead = t >= tExp;
+  const on = [t >= .6, t >= 2.4, t >= 3.4].map((v, i) => v && !dead);
+  const nOn = on.filter(Boolean).length;
+  const act = !dead && (Math.abs(S.P - S0.P) > .0005 || t < 4);
+  renderStage(S, t);
+  const pw = 210, ph = 440, pxx = 36, pyy = 54;
+  label(TX.phone, pxx - 6, 40);
+  phone(pxx, pyy, pw, ph, S, 0, {});
+  const bx = 316, by = 62, bw = 400, bh = 225;
+  const tiles = [[bx, by, bw, bh], [752, by, 176, 99], [752, by + 138, 176, 99]];
+  const lab = [TX.dev[0], TX.dev[1], TX.dev[2]];
+  tiles.forEach(([x, y, w, h], i) => {
+    if (i === 0) connector(pxx + pw + 10, y + h / 2, x - 16, y + h / 2, t, act && on[0], 2); else connector(bx + bw + 8, y + h / 2, x - 16, y + h / 2, t, act && on[i], 1);
+    const a = clamp((t - [.4, 2.2, 3.2][i]) / .3);
+    monitor(x, y, w, h);
+    if (dead) {
+      g.fillStyle = '#0a0d16'; g.fillRect(x, y, w, h);
+      txt('🔒', x + w / 2, y + h / 2 - 8 * (w / 400), {size: 26 * Math.max(.6, w / 400), align: 'center', base: 'middle'});
+      txt(i === 0 ? TX.expired2 : TX.expired, x + w / 2, y + h / 2 + 24 * Math.max(.6, w / 400), {size: 13 * Math.max(.8, w / 400), w: 700, color: C.red, align: 'center', base: 'middle'});
+    } else if (on[i]) { g.save(); g.globalAlpha = a; stageTile(x, y, w, h, S, i === 0); g.restore(); }
+    else { g.fillStyle = '#0a0d16'; g.fillRect(x, y, w, h); txt(TX.wait, x + w / 2, y + h / 2, {size: 12, color: C.dim, align: 'center', base: 'middle'}); }
+    txt(lab[i], x + w / 2, y + h + 26, {size: 12, w: 600, color: on[i] ? C.text : C.dim, align: 'center'});
+    g.fillStyle = on[i] ? C.green : (dead ? C.red : C.dim); g.beginPath(); g.arc(x + w / 2 - g.measureText(lab[i]).width / 2 - 10, y + h + 22, 3.5, 0, 7); g.fill();
+  });
+  // link bar
+  const ly = 352, lw = 612;
+  g.fillStyle = C.panel; g.strokeStyle = C.line; g.lineWidth = 1.5; rr(bx - 8, ly, lw + 8, 104, 14); g.fill(); g.stroke();
+  txt(TX.link.toUpperCase(), bx + 12, ly + 28, {size: 11, w: 700, color: C.dim, font: MONO});
+  txt('scroll-remote.shizaishiwo.com/?s=ATY6CZ-x7k2', bx + 12, ly + 54, {size: 13, w: 600, color: dead ? C.dim : C.cyan, font: MONO});
+  txt(TX.online(nOn), bx + 12, ly + 84, {size: 13, w: 600, color: dead ? C.red : C.green});
+  const rem = Math.max(0, 3600 * (1 - (t - .8) / (tExp - .8))), hh = Math.floor(rem / 3600), mm = Math.floor(rem % 3600 / 60), ss = Math.floor(rem % 60);
+  const clock = dead ? '00:00:00' : [hh, mm, ss].map(v => String(v).padStart(2, '0')).join(':');
+  txt(TX.left.toUpperCase(), bx + lw - 10, ly + 28, {size: 11, w: 700, color: C.dim, font: MONO, align: 'right'});
+  txt(clock, bx + lw - 10, ly + 74, {size: 36, w: 700, color: dead ? C.red : C.amber, font: MONO, align: 'right'});
+  pill(bx + 300, 500, TX.shareCap[t < 2.2 ? 0 : t < tExp - .2 ? 1 : 2], dead ? C.red : C.amber);
+}
+
+window.DUR = DUR[SCENE]; window.dbg = {R, inst, cam, sc};
+window.render = t => {
+  g.fillStyle = C.bg; g.fillRect(0, 0, W, H);
+  const grd = g.createRadialGradient(W / 2, 0, 50, W / 2, 0, 700); grd.addColorStop(0, 'rgba(242,184,75,.06)'); grd.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = grd; g.fillRect(0, 0, W, H);
+  (SCENE === 'sync' ? sceneSync : sceneShare)(t);
+  const f = Math.max(1 - clamp(t / .35), clamp((t - (DUR[SCENE] - .35)) / .35));     // fade in/out for a clean loop
+  if (f > 0) { g.fillStyle = `rgba(7,10,16,${f})`; g.fillRect(0, 0, W, H); }
+  return true;
+};
+window.ready = true;
+</script>
