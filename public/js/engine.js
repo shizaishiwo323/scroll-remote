@@ -78,6 +78,13 @@ export function createDeck({scenes, i18n}) {
     if (MODE === 'screen') { const cur = deck.remotePos ? deck.remotePos.k : deck.local.k; deck.local = {k: clamp(cur + d, 0, STEPS.length - 1), t0: performance.now()}; deck.remotePos = null; return; }
     const {k} = posFromScroll(); scrollToPos(clamp(k + d, 0, STEPS.length - 1), .6, true);   // land mid-step so its animation is visible
   };
+  // jump to page n: 1..STEPS.length opens that step, 0 goes back to the title; out-of-range numbers are clamped
+  deck.jump = n => {
+    n = Math.round(+n); if (!Number.isFinite(n)) return;
+    const k = clamp(n, 0, STEPS.length) - 1;
+    if (MODE === 'screen') { deck.local = k < 0 ? {k: 0, t0: -1} : {k, t0: performance.now()}; deck.remotePos = null; return; }
+    snap = true; if (k < 0) scrollTo({top: 0, behavior: 'instant'}); else scrollToPos(k, .6);
+  };
 
   function applyLang() {
     document.documentElement.lang = LANG === 'zh' ? 'zh-CN' : 'en';
@@ -86,6 +93,7 @@ export function createDeck({scenes, i18n}) {
     $('bLang').textContent = LANG === 'zh' ? 'EN' : '中文';
     STEPS.forEach((st, k) => { stepEls[k].querySelector('p').textContent = T(st.txt); const h = stepEls[k].querySelector('h2'); if (h) h.textContent = T(scenes[st.scene].title); });
     segEls.forEach((b, i) => b.title = T(scenes[i].title));
+    cntEls.forEach(el => el.title = LANG === 'zh' ? '点击输入页码跳转' : 'Click to type a page number');
     prevK = -1;
   }
 
@@ -104,6 +112,31 @@ export function createDeck({scenes, i18n}) {
     else if (e.key === 'Escape' && document.body.classList.contains('expand')) setExpand(false);
   });
   $('bLang').onclick = () => deck.setLang(LANG === 'zh' ? 'en' : 'zh');
+
+  // ---------- page counter: click it, type a page number (0 = title), Enter jumps, Esc cancels ----------
+  const cntEls = ['tlCnt', 'pC', 'eC'].map($);
+  const setCnt = s => cntEls.forEach(el => { if (!el.querySelector('input')) el.textContent = s; });
+  function editCnt(el) {
+    if (el.querySelector('input')) return;
+    const cur = String(Math.max(0, prevK) + 1), inp = document.createElement('input');
+    inp.className = 'pgin'; inp.type = 'text'; inp.inputMode = 'numeric'; inp.enterKeyHint = 'go'; inp.autocomplete = 'off'; inp.value = cur;
+    inp.setAttribute('aria-label', LANG === 'zh' ? `页码 0–${STEPS.length}` : `Page 0–${STEPS.length}`);
+    el.textContent = ''; el.append(inp, ` / ${STEPS.length}`); inp.focus(); inp.select();
+    let done = false;
+    const finish = go => {
+      if (done) return; done = true; const v = inp.value.trim();
+      el.textContent = `${cur} / ${STEPS.length}`; prevK = -1;          // the next frame rewrites every counter
+      if (go && v !== '' && v !== cur) deck.jump(+v);
+    };
+    inp.addEventListener('input', () => { inp.value = inp.value.replace(/\D/g, '').slice(0, 4); });
+    inp.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); finish(true); } else if (e.key === 'Escape') { e.preventDefault(); finish(false); } });
+    inp.addEventListener('blur', () => finish(true));
+  }
+  cntEls.forEach(el => {
+    el.classList.add('pgcnt'); el.tabIndex = 0; el.setAttribute('role', 'button');
+    el.addEventListener('click', e => { e.stopPropagation(); editCnt(el); });
+    el.addEventListener('keydown', e => { if (e.target === el && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.stopPropagation(); editCnt(el); } });
+  });
 
   // ---------- stage interaction: drag = rotate, pinch / ctrl+wheel = zoom, double-click = reset ----------
   let has3d = false; const ptrs = new Map(); let pinch0 = 0, zoom0 = 1;
@@ -165,7 +198,7 @@ export function createDeck({scenes, i18n}) {
     if (pos.k !== prevK) {
       prevK = pos.k; stepEls.forEach((el, i) => el.classList.toggle('on', i === pos.k));
       const v = STEPS[pos.k], t = T(scenes[v.scene].title), n = String(v.scene + 1).padStart(2, '0'), cnt = `${pos.k + 1} / ${STEPS.length}`;
-      $('tlNow').textContent = `${n}  ${t}`; $('tlCnt').textContent = cnt; $('pN').textContent = n; $('pT').textContent = t; $('pC').textContent = $('eC').textContent = cnt;
+      $('tlNow').textContent = `${n}  ${t}`; $('pN').textContent = n; $('pT').textContent = t; setCnt(cnt);
       segEls.forEach((b, i) => { b.classList.toggle('cur', i === v.scene); b.classList.toggle('done', i < v.scene); });
     }
     head.style.left = `${clamp(Gcur / STEPS.length) * bar.getBoundingClientRect().width - 1}px`;

@@ -83,3 +83,6 @@ body.screen.idle,body.screen.idle *{cursor:none!important}
   .topbar{left:8px;right:8px;justify-content:flex-end}.brand{margin-right:auto}
 }
 @media (prefers-reduced-motion:reduce){.step{transition:none}}
+.pgcnt{cursor:pointer;border-radius:4px;padding:1px 5px;margin:-1px -5px;transition:background .15s,color .15s}
+.pgcnt:hover,.pgcnt:focus-visible{background:rgba(255,255,255,.08);color:var(--ink);outline:none}
+.pgin{width:3.4em;font:inherit;font-size:16px;line-height:1.2;color:var(--ink);background:#0B111B;border:1px solid var(--gold);border-radius:4px;padding:0 4px;text-align:center;outline:none}

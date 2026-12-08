@@ -23,6 +23,7 @@ flowchart LR
 7. **Public demo: one room per device fingerprint.** The fingerprint (UA, screen, time zone, language, CPU cores, canvas text rendering, WebGL renderer…) is hashed with SHA-256 **locally; raw data is never uploaded**. The room code and control key derive from the hash, so a device always gets the same pair of links; if a room is taken by another key, the next index is used. Limitation: two devices with identical model, settings, time zone and resolution share a room. Demo links last at most 24 h, and rooms are wiped 24 h after expiry.
 8. **Optional random screen domains.** Set `SCREEN_HOSTS` to a few random sub-domains (Workers custom domains); screen links pick one at random so your main domain never appears in them. Those domains show nothing without a valid token.
 9. **Phone details.** Tapping the stage card to enlarge it uses the displacement and duration between `pointerdown` and `click` to tell a tap from a drag. The stage container’s height is locked before enlarging so a changing document height doesn’t jump the scroll position to another sentence. The lifetime wheel is a few `scroll-snap` columns; the middle cell wins when it stops.
+10. **Page jump.** Click the page counter (timeline on desktop, the page info or the enlarged-stage bar on phones), type 0–N and press Enter: 0 returns to the title, larger numbers go to the last page, Esc cancels. On a phone remote the jump is an ordinary scroll, so every screen follows.
 
 ## Write your own deck
 
