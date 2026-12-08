@@ -24,6 +24,7 @@ flowchart LR
 8. **Optional random screen domains.** Set `SCREEN_HOSTS` to a few random sub-domains (Workers custom domains); screen links pick one at random so your main domain never appears in them. Those domains show nothing without a valid token.
 9. **Phone details.** Tapping the stage card to enlarge it uses the displacement and duration between `pointerdown` and `click` to tell a tap from a drag. The stage container’s height is locked before enlarging so a changing document height doesn’t jump the scroll position to another sentence. The lifetime wheel is a few `scroll-snap` columns; the middle cell wins when it stops.
 10. **Page jump.** Click the page counter (timeline on desktop, the page info or the enlarged-stage bar on phones), type 0–N and press Enter: 0 returns to the title, larger numbers go to the last page, Esc cancels. On a phone remote the jump is an ordinary scroll, so every screen follows.
+11. **Timeline scrubbing.** The whole bottom bar is one slider: press anywhere (the scene segments included) and drag; a tap lands where it was pressed. A bubble above the pointer shows the page and scene title, and with the bar focused the arrow keys step one page (Home / End go to the ends).
 
 ## Write your own deck
 

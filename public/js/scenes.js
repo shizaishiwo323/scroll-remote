@@ -201,7 +201,7 @@ export const i18n = {
   title: {zh: 'Scroll Remote · 手机遥控的滚动式演示', en: 'Scroll Remote · a scroll deck with a phone remote'},
   h1: {zh: '手机遥控的滚动式演示', en: 'A scroll-driven deck with a phone remote'},
   sub: {zh: '讲解随滚动推进，三维可以拖动缩放；手机当遥控器，投影只显示舞台并实时跟随，放映链接可设有效期。', en: 'Narration advances as you scroll, 3D can be dragged and zoomed; your phone is the remote, the projector shows only the stage and follows in real time, and screen links expire.'},
-  howto: {zh: '<div><kbd>滚动</kbd> 推进，往回滚倒放</div><div><kbd>拖动</kbd> 旋转三维，<kbd>Ctrl + 滚轮</kbd> 或双指缩放</div><div><kbd>页码</kbd> 点右下角页码，输入数字直接跳页</div><div><kbd>放映</kbd> 右上角，生成控制链接与放映链接</div>',
-    en: '<div><kbd>Scroll</kbd> to advance, scroll back to rewind</div><div><kbd>Drag</kbd> to rotate 3D, <kbd>Ctrl + wheel</kbd> or pinch to zoom</div><div><kbd>Page</kbd> click the page counter, type a number to jump</div><div><kbd>Present</kbd> top right: get a control link and a screen link</div>'},
+  howto: {zh: '<div><kbd>滚动</kbd> 推进，往回滚倒放</div><div><kbd>拖动</kbd> 旋转三维，<kbd>Ctrl + 滚轮</kbd> 或双指缩放</div><div><kbd>页码</kbd> 点右下角页码，输入数字直接跳页</div><div><kbd>进度条</kbd> 按住底部进度条任意处拖动</div><div><kbd>放映</kbd> 右上角，生成控制链接与放映链接</div>',
+    en: '<div><kbd>Scroll</kbd> to advance, scroll back to rewind</div><div><kbd>Drag</kbd> to rotate 3D, <kbd>Ctrl + wheel</kbd> or pinch to zoom</div><div><kbd>Page</kbd> click the page counter, type a number to jump</div><div><kbd>Timeline</kbd> press anywhere on the bottom bar and drag</div><div><kbd>Present</kbd> top right: get a control link and a screen link</div>'},
   end: {zh: '演示到此结束 · 代码开源于 GitHub', en: 'End of the demo · source on GitHub'},
 };

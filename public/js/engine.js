@@ -98,12 +98,30 @@ export function createDeck({scenes, i18n}) {
   }
 
   // ---------- timeline ----------
-  const bar = $('bar'), head = $('head'), segEls = [];
-  scenes.forEach((sc, i) => { const b = document.createElement('button'); b.className = 'seg'; b.type = 'button'; b.style.flexGrow = sc.steps.length; b.onclick = e => { e.stopPropagation(); scrollToPos(firstOf[i], .5); }; bar.appendChild(b); segEls.push(b); });
-  const scrubAt = x => { const r = bar.getBoundingClientRect(), G = clamp((x - r.left) / r.width) * STEPS.length, k = Math.min(STEPS.length - 1, Math.floor(G)); snap = true; scrollToPos(k, G - k); };
+  // The whole bar is one slider: press anywhere (segments included) and drag to scrub; a tap lands where it was pressed.
+  // A bubble above the pointer names the page and scene; arrow keys step one page when the bar has focus.
+  const bar = $('bar'), head = $('head'), segEls = [], tip = document.createElement('div');
+  tip.className = 'bartip'; tip.setAttribute('aria-hidden', 'true');
+  scenes.forEach(sc => { const b = document.createElement('span'); b.className = 'seg'; b.style.flexGrow = sc.steps.length; bar.appendChild(b); segEls.push(b); });
+  bar.appendChild(tip);
+  bar.setAttribute('aria-valuemin', 1); bar.setAttribute('aria-valuemax', STEPS.length);
+  const barAt = x => { const r = bar.getBoundingClientRect(), G = clamp((x - r.left) / r.width) * STEPS.length; return {r, G, k: Math.min(STEPS.length - 1, Math.floor(G))}; };
+  const scrubAt = x => { const {G, k} = barAt(x); snap = true; scrollToPos(k, G - k); };
+  const showTip = x => {
+    const {r, k} = barAt(x); tip.textContent = `${k + 1} / ${STEPS.length} · ${T(scenes[STEPS[k].scene].title)}`;
+    const w = tip.offsetWidth; tip.style.left = `${clamp((x - r.left - w / 2) / Math.max(1, r.width - w)) * Math.max(0, r.width - w)}px`; tip.classList.add('on');
+  };
   let barDrag = false;
-  bar.addEventListener('pointerdown', e => { if (e.target.classList.contains('seg')) return; barDrag = true; bar.setPointerCapture(e.pointerId); scrubAt(e.clientX); });
-  bar.addEventListener('pointermove', e => barDrag && scrubAt(e.clientX)); bar.addEventListener('pointerup', () => barDrag = false);
+  const endDrag = () => { barDrag = false; bar.classList.remove('drag'); tip.classList.remove('on'); };
+  bar.addEventListener('pointerdown', e => { if (e.button > 0) return; e.preventDefault(); barDrag = true; bar.classList.add('drag'); try { bar.setPointerCapture(e.pointerId); } catch (_) {} bar.focus({preventScroll: true}); scrubAt(e.clientX); showTip(e.clientX); });
+  bar.addEventListener('pointermove', e => { if (barDrag) scrubAt(e.clientX); if (barDrag || e.pointerType === 'mouse') showTip(e.clientX); });
+  bar.addEventListener('pointerup', endDrag); bar.addEventListener('pointercancel', endDrag);
+  bar.addEventListener('pointerleave', () => { if (!barDrag) tip.classList.remove('on'); });
+  bar.addEventListener('keydown', e => {
+    const d = {ArrowRight: 1, ArrowLeft: -1}[e.key];
+    if (d) { e.preventDefault(); e.stopPropagation(); deck.go(d); }
+    else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); deck.jump(e.key === 'Home' ? 1 : STEPS.length); }
+  });
   addEventListener('keydown', e => {
     if (e.target.closest && e.target.closest('input,textarea')) return;
     if (['ArrowDown', 'PageDown'].includes(e.key) || (MODE === 'screen' && [' ', 'ArrowRight', 'Enter'].includes(e.key))) { e.preventDefault(); deck.go(1); }
@@ -200,8 +218,9 @@ export function createDeck({scenes, i18n}) {
       const v = STEPS[pos.k], t = T(scenes[v.scene].title), n = String(v.scene + 1).padStart(2, '0'), cnt = `${pos.k + 1} / ${STEPS.length}`;
       $('tlNow').textContent = `${n}  ${t}`; $('pN').textContent = n; $('pT').textContent = t; setCnt(cnt);
       segEls.forEach((b, i) => { b.classList.toggle('cur', i === v.scene); b.classList.toggle('done', i < v.scene); });
+      bar.setAttribute('aria-valuenow', pos.k + 1); bar.setAttribute('aria-valuetext', `${cnt} ${t}`);
     }
-    head.style.left = `${clamp(Gcur / STEPS.length) * bar.getBoundingClientRect().width - 1}px`;
+    head.style.left = `${clamp(Gcur / STEPS.length) * bar.getBoundingClientRect().width}px`;
     deck.onFrame && deck.onFrame();
     requestAnimationFrame(frame);
   }
