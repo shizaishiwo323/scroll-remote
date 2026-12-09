@@ -1,4 +1,4 @@
-// XX校区老教室智慧改造方案 · 手机遥控滚动式交互演示（全口语、去黑话版）
+// XX校区老教室智慧改造方案 · 手机遥控滚动式交互演示
 // A scene = { title, steps[], setup(group, ctx)?, update(p, env)?, cam(p)?, draw(d, p, env)? }
 import {clamp, lerp, ease, ramp, W, H} from './engine.js';
 
@@ -59,7 +59,7 @@ const s1Cover = {
       en: 'Good morning. We are upgrading one old classroom within ¥159.5k (¥160k cap) in 45 summer days, building a template the whole campus can copy.',
     },
     {
-      zh: '课上柳玉甜老师讲过一个反例：有学校花 120 万建智慧校园、装了三百多个传感器，结果半年就彻底闲置了——不是东西买差了，是没人管、老师不敢用、坏了只能等原厂。今天不堆词，只讲清楚三件事：改了什么、怎么防烂尾、这笔账划不划算。',
+      zh: '课上柳玉甜老师讲过一个反例：有学校花 120 万建智慧校园、装了三百多个传感器，结果半年就彻底闲置了——不是东西买差了，是没人管、老师不敢用、坏了只能等原厂。下面只讲清楚三件事：改了什么、怎么防烂尾、这笔账划不划算。',
       en: 'We directly address the ¥1.2M smart-campus case abandoned after 6 months—caused by no owner, teacher friction, and vendor lock-in. Today we cover three things: what changes, how we prevent failure, and whether the math works.',
     },
   ],
@@ -921,7 +921,7 @@ const s10Closing = {
   title: {zh: '四条工程细节与收尾', en: '4 Practical Details & Closing'},
   steps: [
     {
-      zh: '回头看整个方案，不吹黑科技，价值全在四条踏实的工程细节：课表自动加物理面板防呆；旧空调功放全留着、规则在教室本地跑、数据留校内；把监测、告警、处理、复盘做成自动流程，帮电教老师一年省 120 小时巡检；首间验收同步交齐点位图、协议表、压测清单和一页“三分钟排障卡”。',
+      zh: '回头看整个方案，核心在四条工程细节：课表自动加物理面板防呆；旧空调功放全留着、规则在教室本地跑、数据留校内；把监测、告警、处理、复盘做成自动流程，帮电教老师一年省 120 小时巡检；首间验收同步交齐点位图、协议表、压测清单和一页“三分钟排障卡”。',
       en: 'Four practical engineering details: schedule automation with 4-key fallback, reusing working gear with local rules, auto alerts saving 120h/yr, and handing over full blueprints and a 3-min troubleshooting card.',
     },
     {
@@ -965,7 +965,7 @@ const s10Closing = {
   draw(d, p) {
     const a1 = ease(ramp(p, 0.02, 0.22));
     const a2 = ease(ramp(p, 0.50, 0.75));
-    pageHeader(d, '12–13', {zh: '四条踏实的工程细节 · 从 1 间样板复制到全校 20 间', en: '4 Practical Details · From 1 Pilot to 20 Rooms'},
+    pageHeader(d, '12–13', {zh: '四条核心工程细节 · 从 1 间样板复制到全校 20 间', en: '4 Practical Details · From 1 Pilot to 20 Rooms'},
       {zh: '交齐标准点位图 · 开放协议表 · 压测清单 · 一页“三分钟排障卡”', en: 'Delivering layout map · protocol spec · stress checklist · 3-min card'});
 
     const pts = [
