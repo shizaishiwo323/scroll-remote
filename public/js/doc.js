@@ -94,6 +94,7 @@ export function blockRange(b, steps) {
 // ---------------------------------------------------------------- the deck as plain text
 // content = public/content.json, written by tools/export-text.mjs: what scenes.js says and draws, step by step.
 // o = {lang, k}: k is the view key that links must carry on a private site.
+const CHUNK = 40;   // steps per part: fetch tools often cut long pages, so the text also comes in parts
 export function outline(content, doc, o = {}) {
   const lang = o.lang || 'zh', D = doc || {}, I = D.intro || {}, V = buildView(content.scenes, D), all = (D.scenes && D.scenes['*'] || {}).edits;
   const link = h => {
@@ -123,7 +124,8 @@ export function outline(content, doc, o = {}) {
     if (part) { const e = findEdit(all, 'text', p, () => [72, 40]); if (e) part = e.hide ? null : editText(e, p, lang); }
     return {n: vi + 1, title: L(v.title, lang), part, edited, steps};
   });
-  return {lang, title: L(content.title, lang), h1: pick(I.h1, content.h1, lang), sub: pick(I.sub, content.sub, lang), end: pick(I.end, content.end, lang), rev: D.rev || 0, pages: page, scenes, md: link('content.md')};
+  return {lang, title: L(content.title, lang), h1: pick(I.h1, content.h1, lang), sub: pick(I.sub, content.sub, lang), end: pick(I.end, content.end, lang), rev: D.rev || 0, pages: page, scenes, md: link('content.md'),
+    chunks: page > CHUNK ? Array.from({length: Math.ceil(page / CHUNK)}, (_, i) => [i * CHUNK + 1, Math.min(page, (i + 1) * CHUNK)]).map(([a, b]) => ({a, b, href: link(`content.md?from=${a}&to=${b}`)})) : []};
 }
 // stage items → lines: same height = same line, left to right; lines that only hold numbers (axis ticks) are merged
 function rows(items) {
@@ -140,13 +142,13 @@ function rows(items) {
 }
 const TXT = {
   zh: {note: (o, m) => `这是演示页的纯文本版，含全部 ${o.pages} 步的讲稿、大屏文字和公式，不需要运行 JavaScript。同一内容的 Markdown：${m}（加 from=、to= 可只取一段步号）。“大屏”只列每一步新出现的内容；以 # 开头的一行是坐标刻度等纯数字；曲线和示意图请看“截图”。`,
-    stage: '大屏', shot: '截图', stale: '（这一页在网页上改过，截图可能是修改前的）', alt: '图示', step: '步'},
+    stage: '大屏', shot: '截图', stale: '（这一页在网页上改过，截图可能是修改前的）', alt: '图示', step: '步', cut: '如果读到的内容被截断，请按段读取：'},
   en: {note: (o, m) => `Plain-text version of this deck: narration, stage text and formulas of all ${o.pages} steps, readable without JavaScript. Same content as Markdown: ${m} (add from= and to= for a range of steps). "Stage" lists only what is new in each step; a line starting with # holds bare numbers such as axis ticks; see "Screenshot" for curves and drawings.`,
-    stage: 'Stage', shot: 'Screenshot', stale: ' (this page was edited on the web; the screenshot may predate the edit)', alt: 'Figure', step: 'Step'},
+    stage: 'Stage', shot: 'Screenshot', stale: ' (this page was edited on the web; the screenshot may predate the edit)', alt: 'Figure', step: 'Step', cut: 'If your tool cuts the text short, read it in parts: '},
 };
 const txOf = o => TXT[o.lang] || TXT.en;
 export function outlineMd(o, {from = 1, to = Infinity} = {}) {
-  const X = txOf(o), out = [`# ${o.h1 || o.title}`, '', `> ${X.note(o, o.md)}`, '', o.sub || '', '']; let part = null;
+  const X = txOf(o), out = [`# ${o.h1 || o.title}`, '', `> ${X.note(o, o.md)}`, ...(o.chunks.length ? ['>', `> ${X.cut}${o.chunks.map(c => `[${c.a}–${c.b}](${c.href})`).join(' · ')}`] : []), '', o.sub || '', '']; let part = null;
   for (const s of o.scenes) {
     const st = s.steps.filter(t => t.page >= from && t.page <= to); if (!st.length) continue;
     if (s.part !== part) { part = s.part; if (part) out.push('---', '', `*${part}*`, ''); }
@@ -165,7 +167,7 @@ export function outlineMd(o, {from = 1, to = Infinity} = {}) {
 }
 const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
 export function outlineHtml(o) {
-  const X = txOf(o), out = [`<h1>${esc(o.h1 || o.title)}</h1>`, `<p>${esc(X.note(o, '\u0001')).replace('\u0001', `<a href="${esc(o.md)}">content.md</a>`)}</p>`, `<p>${esc(o.sub)}</p>`]; let part = null;
+  const X = txOf(o), out = [`<h1>${esc(o.h1 || o.title)}</h1>`, `<p>${esc(X.note(o, '\u0001')).replace('\u0001', `<a href="${esc(o.md)}">content.md</a>`)}</p>`, o.chunks.length ? `<p>${X.cut}${o.chunks.map(c => `<a href="${esc(c.href)}">${c.a}–${c.b}</a>`).join(' · ')}</p>` : '', `<p>${esc(o.sub)}</p>`]; let part = null;
   for (const s of o.scenes) {
     if (s.part !== part) { part = s.part; if (part) out.push(`<p><em>${esc(part)}</em></p>`); }
     out.push(`<section><h2>${s.n}. ${esc(s.title)}</h2>`);
