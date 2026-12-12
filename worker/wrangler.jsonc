@@ -5,8 +5,11 @@
   "compatibility_date": "2026-11-01",
   // run_worker_first: screen pages must pass the token check before static files are served
   "assets": { "directory": "../public", "binding": "ASSETS", "html_handling": "auto-trailing-slash", "not_found_handling": "none", "run_worker_first": true },
-  "durable_objects": { "bindings": [ { "name": "ROOM", "class_name": "Room" } ] },
-  "migrations": [ { "tag": "v1", "new_sqlite_classes": ["Room"] } ],
+  // writes public/content.json, the plain-text version of the deck, before every deployment
+  "build": { "command": "node ../tools/export-text.mjs" },
+  // Room = one presentation room; Doc = the edits made on the page
+  "durable_objects": { "bindings": [ { "name": "ROOM", "class_name": "Room" }, { "name": "DOC", "class_name": "Doc" } ] },
+  "migrations": [ { "tag": "v1", "new_sqlite_classes": ["Room"] }, { "tag": "v2", "new_sqlite_classes": ["Doc"] } ],
   "vars": {
     "PUBLIC_ROOMS": "1",   // "1" = public demo: anyone can create a room. Remove and set the ADMIN_KEY secret for private use.
     "MAX_HOURS": "24",     // longest lifetime of a screen link

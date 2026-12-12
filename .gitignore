@@ -5,3 +5,6 @@ worker/wrangler.deploy.jsonc
 docs/qa/
 .dev.vars
 *.log
+__pycache__/
+*.pyc
+public/content.json

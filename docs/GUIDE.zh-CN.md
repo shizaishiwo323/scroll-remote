@@ -8,7 +8,7 @@
 
 ```mermaid
 flowchart LR
-  P["手机 · 控制端<br/>滚动 / 拖动"] -- "{k, f, az, el, zoom, lang}<br/>≤15 次/秒" --> R["中继<br/>Cloudflare Durable Object<br/>（每个房间一个）"]
+  P["手机 · 控制端<br/>滚动 / 拖动"] -- "{k, f, az, el, zoom, lang, r}<br/>≤15 次/秒" --> R["中继<br/>Cloudflare Durable Object<br/>（每个房间一个）"]
   R -- 转发 --> S1["大屏 · 放映端<br/>本地渲染同一帧"]
   R -- 转发 --> S2["第二台控制端<br/>（镜像）"]
   R -. "有效期到 → expired" .-> S1
@@ -49,6 +49,44 @@ const myScene = {
 
 没有 `setup/cam` 的场景就是纯 2D（曲线、示意图）。`ramp(p, a, b)`、`ease()` 用来把一段进度映射成动画。
 
+## 在网页上编辑
+
+```bash
+cd worker
+npx wrangler secret put EDIT_KEY          # 一串 ≥16 位的随机字符；不设时用 ADMIN_KEY，两个都没有则页面只读
+```
+
+用 `https://你的域名/#edit=<EDIT_KEY>` 打开一次，密钥记在这个浏览器里，右上角从此有“编辑”按钮（`#` 后面的部分浏览器不会发给服务器）。只打开 `#edit` 会弹出输入框。编辑只在电脑宽度的窗口里可用。
+
+| 想做的事 | 怎么做 |
+|---|---|
+| 改大屏上的字、公式 | 点选后双击，在旁边的小面板里改，大屏实时更新；回车确认 |
+| 移动、缩放、换颜色、删除 | 拖动（或方向键）；面板里的 A− / A＋ 和色点；Delete |
+| 加内容 | 工具栏：文字、公式（需要 MathJax）、图片（也可直接粘贴）、方框、箭头、遮挡。新内容可以设“从第几步到第几步”出现 |
+| 删掉一张画出来的图 | 曲线、示意图是代码逐笔画的，不能单独选中，用“遮挡”盖住再放新内容 |
+| 讲稿、标题 | 左边点开直接打字；每一步和每一页下面有加、删、上移、下移 |
+| 反悔 | 撤销 / 重做；“改动记录”里逐条恢复，或载入最近 40 个历史版本 |
+
+按“保存”后改动才上线，正在放映的屏幕会自动更新。没保存的改动在本机留草稿。两台设备同时改时，后保存的一方会被提醒，不会悄悄覆盖。
+
+**改动存在哪里。** Worker 的 `Doc` Durable Object 里有一份编辑文档（格式见 [`doc.js`](../public/js/doc.js) 开头），记录“哪一页的哪段原文改成了什么”，显示时叠加在 `scenes.js` 上，代码本身不变。以后在代码里改了某段原文，针对那段原文的网页改动会失效，并在“改动记录”里标出来，其余改动照常生效。文字里随动画变化的数字写成 `{1}` `{2}`，改字时保留它们即可。
+
+**不用 Worker 时。** 用 `python -m http.server` 在本机打开，“编辑”按钮直接可用，改动只存在这个浏览器里。“导出”得到 `doc.json`，放到 `public/` 下就会随网站一起发布。
+
+**场景代码要遵守的一点。** 文字用 `d.text`、公式用 `d.math` 画，才能被点选；直接调用 `d.g.fillText` 画的字选不中。
+
+## 不运行 JavaScript 也能读
+
+大屏是 canvas，普通抓取工具和 AI 助手只拿得到空壳。现在首页 HTML 里直接带全文，`/content.md` 是同样内容的 Markdown：每一步的讲稿、大屏新出现的文字和公式、截图链接，并已叠加网页上的改动。`/content.md?from=20&to=30` 只取一段，`?lang=en` 选语言。
+
+- `tools/export-text.mjs` 在 Node 里用一块假画布把每个场景走一遍，记下画了哪些字，写成 `public/content.json`。`wrangler deploy` 会自动先运行它。`node tools/export-text.mjs --md` 可直接查看结果。
+- `tools/shots.mjs` 用本机 Chrome 给每一步的大屏截图，存到 `public/shots/`，让读者看得到曲线和示意图。改过场景后运行一次再部署；内容变了而没有重拍的步骤不会再引用旧截图。加 `--url <链接>` 可以截带网页改动的线上版本。
+- 也可以在场景里写 `alt: '图示说明'`（或每步一条的数组），说明画了什么。
+
+## 只给拿到链接的人看
+
+`npx wrangler secret put VIEW_KEY` 之后，整个网站必须用 `?k=<VIEW_KEY>` 打开一次才能访问，其他请求一律返回 404。把带 `?k=` 的链接发给 AI 助手时，纯文本版里的截图和子页面链接会自动带上同一个 key。密钥只放在 Cloudflare 的 secret 里，不要写进公开仓库。
+
 ## 部署
 
 需要 Cloudflare 账号（免费版即可，Durable Objects 用 SQLite 存储类）。
@@ -64,7 +102,9 @@ npx wrangler secret put ADMIN_KEY         # 输入一串 ≥16 位的随机字�
 `wrangler.jsonc` 里可以配自己的域名（`routes`）、最长有效期 `MAX_HOURS`、随机放映域名 `SCREEN_HOSTS`。注意：入口模块不要 `export` 普通常量（Workers 会把具名导出当入口，导致请求挂起）。
 
 ```
-public/            静态页面（engine.js 引擎 · remote.js 遥控与放映 · scenes.js 演示内容）
+public/            静态页面（engine.js 引擎 · remote.js 遥控与放映 · scenes.js 演示内容 · doc.js 编辑文档与纯文本 · edit.js / editor.js 编辑器）
+public/shots/      每一步的截图（tools/shots.mjs 生成）
+tools/             export-text.mjs 导出全文 · shots.mjs 截图 · test.mjs 测试
 public/vendor/     three.js r170（MIT）
-worker/src/        中继 + 静态资源 + 链接校验
+worker/src/        中继 + 静态资源 + 链接校验 + 编辑文档
 ```

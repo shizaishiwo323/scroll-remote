@@ -39,6 +39,8 @@ A talk is not a stack of slides. You want to read your notes without turning you
 | 🔗 **Links that expire** | One link for the screen, with a lifetime you set with an iPhone-style wheel. It shuts itself off on time, or revoke it instantly and issue a new one. |
 | 🖥️ **Many screens, one talk** | Open the screen link on as many devices as you like: projector, laptop, tablet, the phone in the back row. Everyone follows the same page, nobody has to crane at one screen. |
 | 🧭 **Not tied to slides** | Scroll is the timeline: every sentence is a step, scroll back and it rewinds. No fixed slide size, no animation panel, no export. |
+| ✏️ **Edit on the page** | Click a text on the stage to change, move or delete it; add texts, pictures, boxes, arrows, narration steps and whole pages. Edits live on the server, every screen updates, and there is undo plus earlier versions. |
+| 🤖 **AI can read the link** | All narration, stage text, formulas and a screenshot of every step are readable without running JavaScript: just hand the link to an assistant. There is a Markdown version at `/content.md`. |
 | 🌍 **Bilingual** | Switch Chinese / English once; every screen follows. |
 | 🪶 **Just a browser** | No PowerPoint, no clicker, no app. If it opens Chrome or Safari, it works. |
 
@@ -59,6 +61,18 @@ A talk is not a stack of slides. You want to read your notes without turning you
 
 - Create a screen link and open it anywhere. Every device renders the same frame locally, so each looks sharp at its own resolution.
 - When the lifetime runs out, all screens disconnect on their own. Share a talk for an hour, not forever.
+
+### Edit on the page
+
+<div align="center">
+<img src="docs/img/editor.en.jpg" width="820" alt="Edit mode: a line of stage text is selected, a small panel next to it changes the text, size and colour or deletes it; a toolbar above the stage adds new items">
+</div>
+
+- Click a stage text to select it, double-click to edit, drag to move, Delete to remove. Narration and titles: click and type.
+- Only people with the edit key see the "Edit" button; viewers do not.
+- Edits are not written into `scenes.js` but kept as a separate document, so you can go on changing the code and the web edits still apply on top.
+
+How to use it and set the key: [guide](docs/GUIDE.md#editing-on-the-page).
 
 ## Beyond slides
 

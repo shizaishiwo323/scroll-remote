@@ -8,7 +8,7 @@ Implementation notes, how to write your own deck, and how to deploy. The README 
 
 ```mermaid
 flowchart LR
-  P["Phone · remote<br/>scroll / drag"] -- "{k, f, az, el, zoom, lang}<br/>≤15 Hz" --> R["Relay<br/>Cloudflare Durable Object<br/>(one per room)"]
+  P["Phone · remote<br/>scroll / drag"] -- "{k, f, az, el, zoom, lang, r}<br/>≤15 Hz" --> R["Relay<br/>Cloudflare Durable Object<br/>(one per room)"]
   R -- forward --> S1["Screen · viewer<br/>renders the same frame locally"]
   R -- forward --> S2["2nd remote<br/>(mirror)"]
   R -. "lifetime over → expired" .-> S1
@@ -43,6 +43,44 @@ const myScene = {
 
 A scene without `setup` / `cam` is pure 2D (curves, diagrams). Use `ramp(p, a, b)` and `ease()` to map a stretch of progress to an animation.
 
+## Editing on the page
+
+```bash
+cd worker
+npx wrangler secret put EDIT_KEY          # random, ≥ 16 characters; without it ADMIN_KEY is used, with neither the page is read-only
+```
+
+Open `https://your-domain/#edit=<EDIT_KEY>` once. The key is kept in that browser, which from then on shows an "Edit" button (browsers never send the part after `#` to the server). Opening just `#edit` asks for the key. Editing needs a window of desktop width.
+
+| To | Do |
+|---|---|
+| Change a text or formula on the stage | Select it, double-click, edit in the panel next to it; the stage follows as you type; Enter confirms |
+| Move, resize, recolour, delete | Drag (or arrow keys); A− / A+ and the colour dots in the panel; Delete |
+| Add something | Toolbar: text, formula (needs MathJax), picture (or paste one), box, arrow, cover. Each new item can be limited to a range of steps |
+| Remove a drawing | Curves and diagrams are drawn stroke by stroke in code and cannot be selected; put a "cover" over them, then add new items |
+| Narration, titles | Click on the left and type; below each step and page are buttons to add, delete and move |
+| Change your mind | Undo / redo; "Changes" restores single edits or loads one of the last 40 versions |
+
+Nothing is published until you press "Save"; screens that are presenting then update by themselves. Unsaved work is kept as a draft in the browser. If two devices edit at once, the second one to save is told, not silently overwritten.
+
+**Where edits live.** The Worker's `Doc` Durable Object holds one edit document (format: top of [`doc.js`](../public/js/doc.js)) that says which source text on which page became what. It is laid over `scenes.js` when the deck is shown; the code itself does not change. If you later change a source text in the code, web edits of that text no longer apply and are flagged under "Changes"; all others keep working. Numbers that run with an animation appear as `{1}` `{2}`; keep them when you edit the words around them.
+
+**Without the Worker.** With `python -m http.server` on your own computer the "Edit" button works right away and edits stay in that browser. "Export" gives `doc.json`; put it into `public/` to publish it with the site.
+
+**One rule for scene code.** Draw text with `d.text` and formulas with `d.math`; text painted directly with `d.g.fillText` cannot be selected.
+
+## Readable without JavaScript
+
+The stage is a canvas, so plain fetchers and AI assistants used to get an empty shell. Now the front page's HTML carries the full text, and `/content.md` serves the same as Markdown: narration, the texts and formulas that appear on the stage in each step, and links to screenshots, with web edits applied. `/content.md?from=20&to=30` returns a range, `?lang=en` picks the language.
+
+- `tools/export-text.mjs` runs every scene in Node on a stand-in canvas, records what is written on it and stores `public/content.json`. `wrangler deploy` runs it first. `node tools/export-text.mjs --md` prints the result.
+- `tools/shots.mjs` takes a screenshot of the stage for every step with your local Chrome into `public/shots/`, so readers also get the curves and drawings. Run it after changing scenes, then deploy; steps that changed since their screenshot stop linking to it. `--url <link>` captures a running site including its web edits.
+- A scene may also describe its drawing: `alt: 'text'`, or an array with one entry per step.
+
+## Only for people with the link
+
+After `npx wrangler secret put VIEW_KEY` the site has to be opened once with `?k=<VIEW_KEY>`; every other request gets a 404. When you give the `?k=` link to an AI assistant, the screenshot and sub-page links in the plain text carry the same key. Keep keys in Cloudflare secrets, never in a public repository.
+
 ## Deploy
 
 You need a Cloudflare account (the free plan is enough; Durable Objects use the SQLite storage class).
@@ -58,8 +96,10 @@ npx wrangler secret put ADMIN_KEY         # enter a random string, ≥16 charact
 `wrangler.jsonc` also takes your own domain (`routes`), the longest lifetime `MAX_HOURS` and random screen domains `SCREEN_HOSTS`. Note: don’t `export` plain constants from the entry module (Workers treats named exports as entry points and requests hang).
 
 ```
-public/            static pages (engine.js · remote.js · scenes.js)
+public/            static pages (engine.js · remote.js · scenes.js · doc.js edit document and plain text · edit.js / editor.js the editor)
+public/shots/      screenshot of every step (made by tools/shots.mjs)
+tools/             export-text.mjs full text · shots.mjs screenshots · test.mjs tests
 public/vendor/     three.js r170 (MIT)
-worker/src/        relay + static assets + link validation
+worker/src/        relay + static assets + link validation + edit document
 docs/demo/         the page and scripts that record the README GIFs
 ```

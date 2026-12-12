@@ -6,6 +6,9 @@
 //   /api/config    {public, maxHours, screenHosts} for the page
 //   /api/check     ?s=ROOM-TOKEN → 204 valid / 410 expired (screens call this after a disconnect)
 //   /api/admin     ?key=… → 204 if it is the admin key
+//   /api/doc       GET: the edit document (?rev=N: an earlier version) · PUT {base, doc}: save, 409 if base is not the latest
+//   /api/history   saved versions · /api/edit → 204 if the edit key is right · /api/asset: POST a picture, GET /api/asset/<id>
+//   /content.md    the whole deck as plain text (?lang=, ?from=, ?to=); the front page carries the same text as HTML
 //   everything else: static files from ../public. On SCREEN_HOSTS, pages are only served with a valid ?s= token.
 //
 // Settings (wrangler vars / secrets):
@@ -13,9 +16,15 @@
 //   PUBLIC_ROOMS  "1" = anyone may create rooms (public demo).
 //   MAX_HOURS     longest screen-link lifetime (default 744 = 31 days).
 //   SCREEN_HOSTS  optional comma list of extra hostnames used only for screen links (keeps your main domain out of them).
+//   EDIT_KEY      secret, ≥ 16 characters. Needed to save edits made on the page (sent as "Authorization: Bearer …").
+//                 Without it the admin key is accepted; with neither, the page is read-only.
+//   VIEW_KEY      optional secret, ≥ 16 characters. The site then answers 404 until it is opened once with ?k=<VIEW_KEY>.
+//   PRIVATE       "1" = stay closed even if the VIEW_KEY secret is missing. COOKIE: name of the view cookie (default srk).
 //
 // The latest state is kept in memory only (it changes ~15×/s; writing it to storage would be wasteful).
 // When a screen joins, the control side is asked to resend. Expiry and cleanup run on Durable Object alarms.
+
+import {outline, outlineHtml, outlineMd} from "../../public/js/doc.js";
 
 const TOK = /^[A-Za-z0-9]{10,40}$/, KEY = /^[A-Za-z0-9]{8,64}$/;
 const CLEAN_MS = 24 * 36e5;   // forget a room this long after its link expired
@@ -83,40 +92,127 @@ export class Room {
   async webSocketError(ws) { try { ws.close(1011, "error"); } catch (e) {} }
 }
 
+// The edit document, its earlier versions and uploaded pictures. One object per site; the caller has checked the keys.
+const KEEP = 40, MAX_DOC = 1e6, MAX_PIC = 1.5e6, hk = rev => "h:" + String(rev).padStart(8, "0");
+const fail = (s, m) => new Response(m, {status: s, headers: {"cache-control": "no-store"}});
+export class Doc {
+  constructor(state) { this.state = state; }
+  async fetch(req) {
+    const u = new URL(req.url), S = this.state.storage, p = u.pathname;
+    if (p === "/doc" && req.method === "GET") { const v = Number(u.searchParams.get("rev")); return json((await S.get(v > 0 ? hk(v) : "doc")) || null, 200, {"x-doc": "1"}); }
+    if (p === "/doc") {                                            // PUT
+      const raw = await req.text(); if (raw.length > MAX_DOC) return fail(413, "too large");
+      let m; try { m = JSON.parse(raw); } catch (e) { return fail(400, "bad json"); }
+      if (!m || !m.doc || typeof m.doc !== "object" || Array.isArray(m.doc)) return fail(400, "bad document");
+      const now = await S.get("doc"), rev = now ? now.rev : 0; if ((Number(m.base) || 0) !== rev) return json({rev}, 409);
+      const doc = {...m.doc, v: 1, rev: rev + 1, at: Date.now()}; await S.put({doc, [hk(doc.rev)]: doc});
+      if (doc.rev > KEEP) await S.delete(hk(doc.rev - KEEP));
+      return json({rev: doc.rev});
+    }
+    if (p === "/history") return json([...(await S.list({prefix: "h:", reverse: true, limit: KEEP})).values()].map(d => ({rev: d.rev, at: d.at})));
+    if (p === "/asset") {                                          // POST
+      const type = req.headers.get("content-type") || "", b = new Uint8Array(await req.arrayBuffer());
+      if (!/^image\/(png|jpeg|webp)$/.test(type)) return fail(415, "png, jpeg or webp only");
+      if (!b.length || b.length > MAX_PIC) return fail(413, "too large");
+      const id = [...new Uint8Array(await crypto.subtle.digest("SHA-256", b))].slice(0, 12).map(v => v.toString(16).padStart(2, "0")).join("");
+      await S.put("a:" + id, {type, b}); return json({id});
+    }
+    const a = await S.get("a:" + p.slice(7)); if (!a) return fail(404, "not found");     // /asset/<id>
+    return new Response(a.b, {headers: {"content-type": a.type, "cache-control": "private, max-age=31536000, immutable", "x-content-type-options": "nosniff"}});
+  }
+}
+
 const screenHosts = env => String(env.SCREEN_HOSTS || "").split(",").map(s => s.trim().toLowerCase()).filter(Boolean);
-const isAdmin = (env, k) => {                                      // constant-time compare
-  const a = env.ADMIN_KEY; if (typeof a !== "string" || a.length < 16 || typeof k !== "string" || k.length !== a.length) return false;
-  let r = 0; for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ k.charCodeAt(i); return r === 0;
+const same = (a, b) => {                                           // constant-time compare; b = the secret
+  if (typeof a !== "string" || typeof b !== "string" || b.length < 16 || a.length !== b.length) return false;
+  let r = 0; for (let i = 0; i < b.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i); return r === 0;
 };
+const isAdmin = (env, k) => same(k, env.ADMIN_KEY);
+const isEditor = (env, req) => same((req.headers.get("authorization") || "").replace(/^Bearer /, ""), env.EDIT_KEY || env.ADMIN_KEY);
 const parseS = s => { const m = /^([A-Za-z0-9]{4,16})-([A-Za-z0-9]{10,40})$/.exec(s || ""); return m ? {room: m[1], tok: m[2]} : null; };
 const GONE = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Link expired</title>
 <style>html,body{height:100%;margin:0;background:#000;color:#8E9AAE;font:500 18px system-ui,sans-serif;display:grid;place-items:center;text-align:center}b{display:block;color:#E8EDF5;font-size:24px;margin-bottom:8px}</style></head>
 <body><div><b>放映链接已失效 · Link expired</b>Ask the presenter for a new link</div></body></html>`;
-const json = (o, s = 200) => new Response(JSON.stringify(o), {status: s, headers: {"content-type": "application/json", "cache-control": "no-store"}});
+const json = (o, s = 200, h = {}) => new Response(JSON.stringify(o), {status: s, headers: {"content-type": "application/json", "cache-control": "no-store", ...h}});
+
+// Optional view gate: with VIEW_KEY set, pages and files answer 404 until the site is opened once with ?k=<VIEW_KEY>;
+// that sets an HttpOnly cookie for later requests. Screen links keep their own token check and get the cookie too.
+const cookieOf = (req, name) => { const m = (req.headers.get("cookie") || "").match(new RegExp("(?:^|;\\s*)" + name + "=([^;]+)")); return m ? m[1] : null; };
+const cookieName = env => /^[a-z]{1,20}$/.test(env.COOKIE || "") ? env.COOKIE : "srk";
+const viewCookie = env => `${cookieName(env)}=${env.VIEW_KEY}; Path=/; Max-Age=2592000; HttpOnly; Secure; SameSite=Lax`;
+const NOPE = () => new Response("Not found", {status: 404, headers: {"content-type": "text/plain", "cache-control": "no-store", "x-robots-tag": "noindex"}});
+
+// The deck as text, so that search tools and AI assistants can read the link without running the page's JavaScript.
+// content.json comes with the deployment, so one copy per isolate is enough; the text is rebuilt when the edits change.
+let CONTENT = null; const TEXTS = new Map();
+async function textOf(req, env, u, doc, md, k) {
+  if (!CONTENT) { const r = await env.ASSETS.fetch(new Request(new URL("/content.json", u))); if (!r.ok) return null; CONTENT = await r.json(); }
+  const LG = CONTENT.langs || ["en", "zh"], want = [u.searchParams.get("lang"), (/^\s*(zh|en)/i.exec(req.headers.get("accept-language") || "") || [])[1]].map(x => (x || "").toLowerCase()), lang = want.find(x => LG.includes(x)) || LG[0];
+  const from = md && Number(u.searchParams.get("from")) || 1, to = md && Number(u.searchParams.get("to")) || Infinity;
+  const id = [doc && doc.rev || 0, md, from, to, k, lang].join("|"); let t = TEXTS.get(id); if (t) return t;
+  const o = outline(CONTENT, doc, {lang, k}); t = {body: md ? outlineMd(o, {from, to}) : outlineHtml(o), md: o.md};
+  if (TEXTS.size > 20) TEXTS.clear(); TEXTS.set(id, t); return t;
+}
+const store = env => env.DOC ? env.DOC.get(env.DOC.idFromName("doc")) : null;
+async function getDoc(env, u) {
+  const d = store(env) && await store(env).fetch("https://do/doc").then(r => r.json()).catch(() => null); if (d) return d;
+  const r = await env.ASSETS.fetch(new Request(new URL("/doc.json", u))); return r.ok ? r.json().catch(() => null) : null;      // edits shipped with the site
+}
 
 export default {
   async fetch(req, env) {
     const u = new URL(req.url), room = code => env.ROOM.get(env.ROOM.idFromName(code.toUpperCase()));
+    const hasKey = typeof env.VIEW_KEY === "string" && env.VIEW_KEY.length >= 16, gated = hasKey || env.PRIVATE === "1";
+    const viaQuery = hasKey && same(u.searchParams.get("k"), env.VIEW_KEY), viewer = !gated || viaQuery || (hasKey && same(cookieOf(req, cookieName(env)), env.VIEW_KEY));
     const ws = u.pathname.match(/^\/ws\/([A-Za-z0-9]{4,16})$/);
     if (ws) {                                                      // these headers can only be set here
       const h = new Headers(req.headers); h.delete("x-admin"); h.delete("x-may-create");
       const adm = isAdmin(env, u.searchParams.get("admin"));
       if (adm) h.set("x-admin", "1");
-      if (adm || env.PUBLIC_ROOMS === "1") h.set("x-may-create", "1");
+      if (adm || (env.PUBLIC_ROOMS === "1" && viewer)) h.set("x-may-create", "1");
       return room(ws[1]).fetch(new Request(req, {headers: h}));
     }
     if (u.pathname === "/api/config") return json({public: env.PUBLIC_ROOMS === "1", maxHours: Number(env.MAX_HOURS) || 744, screenHosts: screenHosts(env)});
     if (u.pathname === "/api/admin") return new Response(null, {status: isAdmin(env, u.searchParams.get("key")) ? 204 : 403, headers: {"cache-control": "no-store"}});
     if (u.pathname === "/api/check") { const s = parseS(u.searchParams.get("s")); return s ? room(s.room).fetch(new Request("https://do/check?tok=" + s.tok)) : new Response(null, {status: 410}); }
+    if (u.pathname === "/api/edit") return new Response(null, {status: isEditor(env, req) ? 204 : 403, headers: {"cache-control": "no-store"}});
+    const api = /^\/api(\/doc|\/history|\/asset(?:\/[0-9a-f]{24})?)$/.exec(u.pathname);
+    if (api) {                                                     // reading follows the view gate; saving and old versions need the edit key
+      const p = api[1], m = req.method, call = p === "/asset" ? "POST" : p === "/doc" && m === "PUT" ? "PUT" : "GET";
+      if (!viewer) return NOPE(); if (!store(env)) return fail(404, "no document store"); if (m !== call) return fail(405, "method not allowed");
+      if ((m !== "GET" || p === "/history" || u.searchParams.has("rev")) && !isEditor(env, req)) return fail(403, "forbidden");
+      if (p === "/doc" && m === "GET" && !u.searchParams.has("rev")) return json(await getDoc(env, u), 200, {"x-doc": "1"});
+      return store(env).fetch(new Request("https://do" + p + u.search, m === "GET" ? {} : {method: m, headers: {"content-type": req.headers.get("content-type") || ""}, body: await req.arrayBuffer()}));
+    }
     const isPage = u.pathname === "/" || u.pathname.endsWith("/") || u.pathname.endsWith(".html");
+    const extra = {"cache-control": "no-store", "referrer-policy": "no-referrer", ...(gated ? {"x-robots-tag": "noindex"} : {})};
+    const front = async text => {                                  // the deck page: edit document and plain text go into the HTML
+      const res = await env.ASSETS.fetch(new Request(new URL("/", u))); let html = await res.text(); const d = await getDoc(env, u), t = text ? await textOf(req, env, u, d, false, viaQuery ? env.VIEW_KEY : null).catch(() => null) : null;
+      const put = (mark, s) => { html = html.replace(mark, () => s); };
+      put("<!--sr:head-->", `<script type="application/json" id="sr-doc">${JSON.stringify(d).replace(/</g, "\\u003c")}</script>` + (t ? `\n<link rel="alternate" type="text/markdown" href="${t.md}">` : ""));
+      if (t) put("<!--sr:text-->", t.body);
+      const h = new Headers({"content-type": "text/html; charset=utf-8", ...extra}); if (viaQuery || (!text && hasKey)) h.append("set-cookie", viewCookie(env));
+      return new Response(req.method === "HEAD" ? null : html, {status: res.status, headers: h});
+    };
+    const isFront = u.pathname === "/" || u.pathname === "/index.html";
     if (isPage && (screenHosts(env).includes(u.hostname) || u.searchParams.has("s"))) {   // screen pages need a valid token
       const s = parseS(u.searchParams.get("s"));
       const ok = s && (await room(s.room).fetch(new Request("https://do/check?tok=" + s.tok))).status === 204;
       if (!ok) return new Response(GONE, {status: 410, headers: {"content-type": "text/html; charset=utf-8", "cache-control": "no-store"}});
+      if (isFront) return front(false);                            // stage only: no narration in the page
       const res = await env.ASSETS.fetch(req), h = new Headers(res.headers);
       h.set("cache-control", "no-store"); h.set("x-robots-tag", "noindex"); h.set("referrer-policy", "no-referrer");
+      if (hasKey) h.append("set-cookie", viewCookie(env));
       return new Response(res.body, {status: res.status, headers: h});
     }
-    return env.ASSETS.fetch(req);
+    if (!viewer) return NOPE();
+    if (isFront) return front(true);
+    if (u.pathname === "/content.md" && !screenHosts(env).includes(u.hostname)) {
+      const t = await textOf(req, env, u, await getDoc(env, u), true, viaQuery ? env.VIEW_KEY : null); if (!t) return fail(404, "no content.json: run node tools/export-text.mjs");
+      return new Response(t.body, {headers: {"content-type": "text/markdown; charset=utf-8", ...extra}});
+    }
+    const res = await env.ASSETS.fetch(req); if (!viaQuery) return res;
+    const h = new Headers(res.headers); h.append("set-cookie", viewCookie(env)); for (const [k, v] of Object.entries(extra)) h.set(k, v);
+    return new Response(res.body, {status: res.status, headers: h});
   },
 };

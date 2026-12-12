@@ -1,5 +1,6 @@
 // Phone remote + projector screen.
-//   Control (phone / laptop): scrolls the deck; its state {k, f, az, el, z, lang} goes to the relay.
+//   Control (phone / laptop): scrolls the deck; its state {k, f, az, el, z, lang, r} goes to the relay.
+//   r = revision of the edit document: a device that has another revision reloads the document first.
 //   Screen  (?s=ROOM-TOKEN):  stage only, follows the state. The token has an expiry set by the control side.
 // Server: /ws/<ROOM> (one Durable Object per room), /api/config, /api/check — see worker/src/worker.js.
 // Public demo mode: anyone may create a room; the room code is derived from a hash of this device's
@@ -40,7 +41,7 @@ const sha = async s => hex(await crypto.subtle.digest('SHA-256', new TextEncoder
 const hex = b => [...new Uint8Array(b)].map(v => v.toString(16).padStart(2, '0')).join('');
 async function roomFrom(fp, attempt) { const h = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(fp + ':' + attempt))); return [...h.slice(0, 6)].map(v => CODE[v % CODE.length]).join(''); }
 
-export async function initRemote(deck) {
+export async function initRemote(deck, {reload} = {}) {
   const QS = new URLSearchParams(location.search), t = () => TX[deck.lang] || TX.en;
   const CFG = await fetch('/api/config', {cache: 'no-store'}).then(r => r.ok ? r.json() : null).catch(() => null) || {public: false, maxHours: 744, screenHosts: []};
   const LOCAL = /^(127\.0\.0\.1|localhost)$/.test(location.hostname);
@@ -76,7 +77,9 @@ export async function initRemote(deck) {
     let el = $('sdead'); if (!el) { el = document.createElement('div'); el.id = 'sdead'; el.className = 'sdead'; document.body.appendChild(el); }
     el.innerHTML = `<div><b>${esc(t().sDead[0])}</b>${esc(t().sDead[1])}</div>`; $('sstat').hidden = true;
   }
+  let asked = 0;
   function applyRemote(m) {
+    if (reload && Number.isInteger(m.r) && m.r > deck.rev && m.r !== asked && !deck.editing) { asked = m.r; reload(m.r); }
     if ((m.lang === 'zh' || m.lang === 'en') && m.lang !== deck.lang) deck.setLang(m.lang, deck.MODE === 'normal');
     if (isFinite(m.az)) deck.U.az = m.az; if (isFinite(m.el)) deck.U.el = m.el; if (isFinite(m.z)) deck.U.zoom = clamp(m.z, .35, 2.5);
     const k = clamp(m.k | 0, 0, deck.STEPS.length - 1), f = clamp(+m.f || 0);
@@ -85,7 +88,7 @@ export async function initRemote(deck) {
   }
   function sendState(force) {
     if (S.role !== 'ctrl' || !S.ws || S.ws.readyState !== 1) return; const now = performance.now(); if (!force && now - S.lastApply < 500) return;
-    const {k, f} = deck.posFromScroll(), U = deck.U, m = JSON.stringify({t: 's', k, f: +f.toFixed(3), az: +U.az.toFixed(3), el: +U.el.toFixed(3), z: +U.zoom.toFixed(3), lang: deck.lang});
+    const {k, f} = deck.posFromScroll(), U = deck.U, m = JSON.stringify({t: 's', k, f: +f.toFixed(3), az: +U.az.toFixed(3), el: +U.el.toFixed(3), z: +U.zoom.toFixed(3), lang: deck.lang, r: deck.rev});
     if (!force && (m === S.lastSent || now - S.lastSendT < 66)) return; S.lastSent = m; S.lastSendT = now; try { S.ws.send(m); } catch (e) {}
   }
   deck.onFrame = () => sendState(false);
