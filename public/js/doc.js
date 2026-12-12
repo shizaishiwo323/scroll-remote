@@ -8,7 +8,7 @@
 //   scenes: {<page key or '*'>: {title, hide,
 //     steps:  [{j, src, text, hide}],                       // changed narration steps of a page from scenes.js
 //     add:    [{id, after, text}],                          // narration steps added after step uid `after`
-//     edits:  [{id, kind, src, at, dyn, text, hide, dx, dy, k, c, n},   // changed stage items (kind: text | math | img)
+//     edits:  [{id, kind, src, at, dyn, text, hide, dx, dy, k, c, w, n},   // changed stage items (kind: text | math | img)
 //              {id, kind: 'shape', s, hide, dx, dy, n},             // … a shape, recognised by its look s (see shapes.js)
 //              {id, kind: 'gl', src: '3d', hide, dx, dy, n}],       // … the 3D model. Equal n = changed in one go
 //     blocks: [{id, type, x, y, w, h, text, src, s, c, b, al, from, until}]}}}   // stage items added on the web

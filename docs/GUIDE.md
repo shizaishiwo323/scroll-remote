@@ -58,6 +58,7 @@ To do without a second key, give the site a `VIEW_KEY` ([below](#only-for-people
 |---|---|
 | Change a text or formula on the stage | Select it, double-click, edit in the panel next to it; the stage follows as you type; Enter confirms |
 | Move, resize, recolour, delete | Drag (or arrow keys); A− / A+ and the colour dots in the panel; Delete |
+| Long text | Wraps by itself and is never wider than the stage; the handle at the lower right sets another width, "Auto width" goes back. Nothing can be dragged off the stage |
 | Several items at once | Press on an empty spot of the stage and drag a frame around them, then drag or delete them together. Shift + click adds or removes one, Ctrl / ⌘ + A selects all, Esc none |
 | Add something | Toolbar: text, formula (needs MathJax), picture (or paste one), box, arrow, cover. Each new item can be limited to a range of steps |
 | Axes, curves, bars, arrows, dots, 3D models | Click on the line or shape (or frame it): they can be moved and deleted. "Select the whole chart" takes an axis with its labels and curves |

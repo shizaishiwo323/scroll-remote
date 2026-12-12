@@ -11,14 +11,14 @@ const TX = {
   zh: {text: '文字', math: '公式', img: '图片', box: '方框', arrow: '箭头', mask: '遮挡', step: '讲稿步', page: '新页', undo: '撤销', redo: '重做', log: '改动记录', exp: '导出', save: '保存', saved: '已保存', dirty: '有未保存的改动',
     hint: '在大屏空白处按住拖动可以框选，再一起拖动或按 Delete 删除；点一下选一个，Shift 加选，双击改字。左边的讲稿和标题直接点开就能改。',
     many: n => `已选 ${n} 项，可以一起拖动或删除`, shape: '图形：可以拖动移位或删除', gl: '3D 模型：可以拖动移位或删除', chart: '选中整张图', items: n => `${n} 项`, goneN: n => `已删除 ${n} 项，可以撤销`, draw: n => `在大屏上拖出${n}的范围`, newText: '双击改这段文字', newStep: '在这里写这一步的讲稿。', newPage: '新的一页',
-    del: '删除', reset: '恢复原样', same: '本页相同文字一起改', dyn: '这段文字里的数字会随动画变化，用 {1} {2} 表示，请保留', from: '从', until: '到', stepN: n => `第 ${n} 步`, width: '换行宽度', auto: '不换行',
+    del: '删除', reset: '恢复原样', same: '本页相同文字一起改', dyn: '这段文字里的数字会随动画变化，用 {1} {2} 表示，请保留', from: '从', until: '到', stepN: n => `第 ${n} 步`, auto: '自动宽度',
     addStep: '＋ 下面加一步', delStep: '删除这步', addPage: '＋ 后面加一页', delPage: '删除本页', up: '上移本页', down: '下移本页', undone: '已删除，可以撤销', last: '至少要留一页', noChange: '还没有改动', restore: '恢复', go: '查看', gone: '原文已变，未生效',
     hist: '历史版本', load: '载入', loaded: r => `已载入第 ${r} 版，保存后生效`, conflict: '别的设备已经保存了新版本', theirs: '载入新版本', mine: '用我的覆盖', draft: '已恢复上次没保存的草稿', leave: '还有改动没保存', saveExit: '保存并退出', drop: '放弃改动', fail: e => '保存失败：' + e, up1: '正在上传图片…', upFail: e => '图片上传失败：' + e,
     k: {move: '移动图形', batch: '批量移动 / 修改', batchDel: '批量删除', text: '改大屏文字', math: '改公式', img: '改图片', hide: '删除大屏内容', steps: '改讲稿', stepHide: '删除讲稿步', add: '新增讲稿步', title: '改标题', page: '新增页面', pageHide: '删除页面', block: '新增', intro: '改开头 / 结尾', order: '调整页面顺序'}, all: '所有页', localNote: '本机模式：只存在这个浏览器里，用“导出”得到 doc.json'},
   en: {text: 'Text', math: 'Formula', img: 'Picture', box: 'Box', arrow: 'Arrow', mask: 'Cover', step: 'Step', page: 'Page', undo: 'Undo', redo: 'Redo', log: 'Changes', exp: 'Export', save: 'Save', saved: 'Saved', dirty: 'Unsaved changes',
     hint: 'Stage: drag from an empty spot to frame items, then drag them together or press Delete; click selects one, Shift adds, double-click edits a text. Narration and titles on the left: click and type.',
     many: n => `${n} items selected: drag or delete them together`, shape: 'Shape: drag to move, or delete', gl: '3D model: drag to move, or delete', chart: 'Select the whole chart', items: n => `${n} items`, goneN: n => `${n} items deleted; Undo brings them back`, draw: n => `Drag on the stage to draw: ${n}`, newText: 'Double-click to edit this text', newStep: 'Narration of this step.', newPage: 'New page',
-    del: 'Delete', reset: 'Restore', same: 'Change all equal texts on this page', dyn: 'Numbers in this text change with the animation; they are written {1} {2}, keep them', from: 'From', until: 'to', stepN: n => `step ${n}`, width: 'Wrap width', auto: 'no wrap',
+    del: 'Delete', reset: 'Restore', same: 'Change all equal texts on this page', dyn: 'Numbers in this text change with the animation; they are written {1} {2}, keep them', from: 'From', until: 'to', stepN: n => `step ${n}`, auto: 'Auto width',
     addStep: '+ Add a step below', delStep: 'Delete step', addPage: '+ Add a page after', delPage: 'Delete page', up: 'Move page up', down: 'Move page down', undone: 'Deleted; Undo brings it back', last: 'At least one page has to stay', noChange: 'No changes yet', restore: 'Restore', go: 'Show', gone: 'source text changed, not applied',
     hist: 'Earlier versions', load: 'Load', loaded: r => `Version ${r} loaded; save to publish it`, conflict: 'Another device saved a newer version', theirs: 'Load the newer one', mine: 'Overwrite with mine', draft: 'Unsaved draft restored', leave: 'There are unsaved changes', saveExit: 'Save and exit', drop: 'Discard', fail: e => 'Could not save: ' + e, up1: 'Uploading the picture…', upFail: e => 'Upload failed: ' + e,
     k: {move: 'Moved shape', batch: 'Moved / changed together', batchDel: 'Deleted together', text: 'Stage text', math: 'Formula', img: 'Picture', hide: 'Deleted stage item', steps: 'Narration', stepHide: 'Deleted step', add: 'Added step', title: 'Title', page: 'Added page', pageHide: 'Deleted page', block: 'Added', intro: 'Opening / ending', order: 'Page order'}, all: 'all pages', localNote: 'Local mode: kept in this browser only; “Export” gives doc.json'},
@@ -49,7 +49,7 @@ export async function openEditor(deck, api, onToggle) {
   const travel = (a, b) => { if (!a.length) return; b.push(JSON.stringify(doc)); doc = JSON.parse(a.pop()); select(null); deck.setDoc(doc); mark(); };
   const prune = () => {                                                                         // drop edits that change nothing
     for (const [k, e] of Object.entries(doc.scenes)) {
-      if (e.edits) e.edits = e.edits.filter(x => x.hide || x.text != null || x.dx || x.dy || (x.k && x.k !== 1) || x.c);
+      if (e.edits) e.edits = e.edits.filter(x => x.hide || x.text != null || x.dx || x.dy || x.w || (x.k && x.k !== 1) || x.c);
       if (e.steps) e.steps = e.steps.filter(x => x.hide || x.text != null);
       for (const n of ['edits', 'steps', 'add', 'blocks']) if (e[n] && !e[n].length) delete e[n];
       if (!Object.keys(e).length) delete doc.scenes[k];
@@ -78,7 +78,7 @@ export async function openEditor(deck, api, onToggle) {
   stage.before(bar, msg); body.append(pop, log);
 
   // ---------------------------------------------------------------- stage items
-  const unit = e => { const r = stage.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * 1920, (e.clientY - r.top) / r.height * 1080]; };
+  const onStage = ([x, y]) => [Math.max(0, Math.min(1920, x)), Math.max(0, Math.min(1080, y))], unit = e => { const r = stage.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * 1920, (e.clientY - r.top) / r.height * 1080]; };
   const near = (a, b, d = 14) => Math.abs(a[0] - b[0]) < d && Math.abs(a[1] - b[1]) < d;
   const solid = h => h.kind === 'shape' || h.kind === 'gl', shown = h => h.a > (solid(h) ? .06 : .25), inBox = ([x, y], b, d = 6) => x > b[0] - d && x < b[2] + d && y > b[1] - d && y < b[3] + d;
   const area = h => (h.box[2] - h.box[0] + 12) * (h.box[3] - h.box[1] + 12), small = (a, b) => area(a) - area(b);
@@ -162,8 +162,15 @@ export async function openEditor(deck, api, onToggle) {
   const selected = h => S.find(s => isKey(h, s) || (s.mate && isKey(h, s.mate)));
   let live = null;                                                                              // snapshot state of the current gesture
   const begin = () => { if (!live) { live = true; snap(); } }, end = () => { live = null; };
-  const grip = () => records().map(o => ({o, b: !o.kind, x: o.kind ? o.dx || 0 : o.x, y: o.kind ? o.dy || 0 : o.y}));
-  const shift = (G, dx, dy) => { for (const {o, b, x, y} of G) { o[b ? 'x' : 'dx'] = Math.round(x + dx); o[b ? 'y' : 'dy'] = Math.round(y + dy); } touch(); };
+  // what is stored becomes what is seen: the engine keeps texts on the stage and wraps them, a gesture starts from there
+  const settle = o => { const h = draw.hits.find(h => o.kind ? h.e && h.e.id === o.id : h.block === o.id); if (!h) return; if (!o.kind) { o.x = Math.round(o.x + (h.ox || 0)); o.y = Math.round(o.y + (h.oy || 0)); } else if (h.dx != null && h.kind !== 'shape') { o.dx = Math.round(h.dx); o.dy = Math.round(h.dy); } if (h.wide && !o.w) o.w = Math.round(h.wide); };
+  const reach = () => {                                                                         // what has to stay on the stage: not the backdrop, and of a 3D model its middle
+    const L = parts().map(find).filter(h => h && area(h) < 1920 * 1080 * .85).map(h => { if (h.kind !== 'gl') return h; const [a, b, c, d] = h.box, u = (c - a) / 4, v = (d - b) / 4; return {box: [a + u, b + v, c - u, d - v]}; });
+    return L.length ? union(L) : [960, 540, 960, 540];
+  };
+  const grip = () => { const box = reach(), R = records(); R.forEach(settle); return Object.assign(R.map(o => ({o, b: !o.kind, x: o.kind ? o.dx || 0 : o.x, y: o.kind ? o.dy || 0 : o.y})), {box}); };
+  const hold = (v, a, b, size) => Math.max(Math.min(-a, size - b, 0), Math.min(Math.max(-a, size - b, 0), v));           // a drag ends at the edge of the stage
+  const shift = (G, dx, dy) => { dx = hold(dx, G.box[0], G.box[2], 1920); dy = hold(dy, G.box[1], G.box[3], 1080); for (const {o, b, x, y} of G) { o[b ? 'x' : 'dx'] = Math.round(x + dx); o[b ? 'y' : 'dy'] = Math.round(y + dy); } touch(); };
   function remove() {
     if (!S.length) return; const n = S.length;
     commit(() => { for (const r of records()) if (r.kind) r.hide = true; else for (const e of Object.values(doc.scenes)) if (e.blocks && e.blocks.includes(r)) e.blocks.splice(e.blocks.indexOf(r), 1); }, {dom: false});
@@ -178,9 +185,14 @@ export async function openEditor(deck, api, onToggle) {
     const p = unit(e);
     if (drag) {
       const dx = p[0] - drag.p[0], dy = p[1] - drag.p[1]; if (!drag.on && Math.hypot(dx, dy) < 5) return;
-      if (!drag.on) { drag.on = true; if (drag.mode === 'move') { begin(); drag.G = grip(); } else if (drag.mode === 'size') begin(); }
-      if (drag.mode === 'draw' || drag.mode === 'frame') { drag.q = p; place(hov, rect(drag.p, p)); return; }
-      if (drag.mode === 'size') { const b = blockOf(sel), o = drag.o; if (b.type === 'text') b.w = Math.max(60, Math.round(o.w0 + dx)); else if (b.type === 'math') b.s = Math.max(14, Math.round(o.s * Math.max(.2, 1 + dx / o.w0))); else { b.w = Math.round(o.w + dx); b.h = Math.round(o.h + dy); if (b.type !== 'arrow') { b.w = Math.max(16, b.w); b.h = Math.max(16, b.h); } } touch(); return; }
+      if (!drag.on) { drag.on = true; hov.hidden = true; if (drag.mode === 'move') { begin(); drag.G = grip(); } else if (drag.mode === 'size') { begin(); const o = sel.block ? blockOf(sel) : record(sel); settle(o); drag.o = {...o, w0: drag.h.box[2] - drag.h.box[0], x0: drag.h.box[0]}; } }
+      if (drag.mode === 'draw' || drag.mode === 'frame') { drag.q = onStage(p); place(hov, rect(drag.p, drag.q)); return; }
+      if (drag.mode === 'size') {
+        const b = sel.block ? blockOf(sel) : record(sel), o = drag.o, w = Math.round(Math.max(120, Math.min(1920 - o.x0, o.w0 + dx)));
+        if (!sel.block) { b.w = w; b.dx = Math.round((o.dx || 0) + (w - o.w0) * ({center: .5, right: 1}[drag.h.al] || 0)); touch(); return; }       // the left edge stays
+        if (b.type === 'text') b.w = w; else if (b.type === 'math') b.s = Math.max(14, Math.round(o.s * Math.max(.2, 1 + dx / o.w0))); else { const [u, v] = onStage([o.x + o.w + dx, o.y + o.h + dy]); b.w = Math.round(u - o.x); b.h = Math.round(v - o.y); if (b.type !== 'arrow') { b.w = Math.max(16, b.w); b.h = Math.max(16, b.h); } }
+        touch(); return;
+      }
       shift(drag.G, dx, dy); return;
     }
     const h = tool ? null : pickAt(p); hov.hidden = !h; if (h) place(hov, h.box); layer.classList.toggle('over', !!h || (!tool && onSel(p)));
@@ -189,11 +201,11 @@ export async function openEditor(deck, api, onToggle) {
     e.stopPropagation(); if (e.button) return; e.preventDefault(); if (document.activeElement && document.activeElement !== body) document.activeElement.blur();
     layer.setPointerCapture(e.pointerId); const p = unit(e), add = e.shiftKey || e.ctrlKey || e.metaKey;
     if (tool) { drag = {mode: 'draw', p}; return; }
-    if (e.target.tagName === 'I' && sel && sel.block) { const b = blockOf(sel), h = find(sel); drag = {mode: 'size', p, o: {...b, w0: h.box[2] - h.box[0]}}; return; }
-    const h = pickAt(p);
+    if (e.target.tagName === 'I' && sel) { drag = {mode: 'size', p, h: find(sel)}; return; }
+    const h = pickAt(p), own = parts().some(s => { const q = !solid(s) && find(s); return q && inBox(p, q.box, 0); });       // a selected text or picture lies on top of others
     if (add) { if (h) select(h, true); else drag = {mode: 'frame', p, add}; return; }
-    if (h && !selected(h)) { select(h); drag = {mode: 'move', p}; return; }
-    if (h || onSel(p)) { drag = {mode: 'move', p, h: h || around(p)}; return; }
+    if (h && !selected(h) && !own) { select(h); drag = {mode: 'move', p}; return; }
+    if (h || onSel(p)) { drag = {mode: 'move', p, h: own && S.length === 1 ? null : h || around(p)}; return; }
     drag = {mode: 'frame', p};
   };
   layer.onpointerup = layer.onpointercancel = e => {
@@ -205,7 +217,7 @@ export async function openEditor(deck, api, onToggle) {
     }
     if (D && D.mode === 'frame') { hov.hidden = true; if (D.q) select(framed(rect(D.p, D.q)), D.add); else if (!D.add) select(around(D.p)); }
     if (D && D.mode === 'move' && !D.on && D.h && (S.length > 1 || !selected(D.h))) select(D.h);       // a click on one of several: only that one
-    if (D && D.mode === 'move' && D.on) buildPop();
+    if (D && (D.mode === 'move' || D.mode === 'size') && D.on) buildPop();
     end();
   };
   layer.onpointerleave = () => { if (!drag) hov.hidden = true; };
@@ -216,17 +228,18 @@ export async function openEditor(deck, api, onToggle) {
   let popOf = null;
   const onFrame = () => {
     if (S.some(s => s.key !== '*' && cur().v.key !== s.key)) select(null);
-    const now = parts().map(find).filter(h => h && h.a > .05), h = now.length ? {box: union(now)} : null, vis = !!h, one = sel && sel.block, framing = !!drag && drag.mode === 'frame' && !!drag.q;
+    const now = parts().map(find).filter(h => h && h.a > .05), h = now.length ? {box: union(now)} : null, vis = !!h, one = sel && (sel.block || (sel.kind === 'text' && !sel.mate && now[0] && now[0].flat)), framing = !!drag && drag.mode === 'frame' && !!drag.q;
     let L = framing ? [...(drag.add ? now : []), ...framed(rect(drag.p, drag.q))] : one ? [] : [...new Set(now)]; if (L.length > 150) L = [{box: union(L)}];        // while framing: what will be selected
     while (marks.children.length < L.length) marks.append(el('div', {class: 'edbox'})); [...marks.children].forEach((d, i) => { if (L[i]) place(d, L[i].box); else d.hidden = true; });
     box.hidden = !vis || !one; pop.hidden = !vis || framing; if (!vis || framing) return;
     if (one) place(box, h.box); box.classList.toggle('size', !!one);
-    const typing = pop.contains(document.activeElement); if (drag || (typing && popOf === S)) return;         // keep the panel still while typing in it
-    popOf = S; const r = stage.getBoundingClientRect(), px = b => [r.left + b[0] / 1920 * r.width, r.top + b[1] / 1080 * r.height, r.left + b[2] / 1920 * r.width, r.top + b[3] / 1080 * r.height];
+    const typing = pop.contains(document.activeElement); if (drag) return;         // keep the panel still while typing in it
+    const r = stage.getBoundingClientRect(), px = b => [r.left + b[0] / 1920 * r.width, r.top + b[1] / 1080 * r.height, r.left + b[2] / 1920 * r.width, r.top + b[3] / 1080 * r.height];
     const b = px(h.box), w = pop.offsetWidth, q = pop.offsetHeight, g = 12, in1 = (v, a, z) => Math.max(a, Math.min(z, v)), over = (a, c) => Math.max(0, Math.min(a[2], c[2]) - Math.max(a[0], c[0])) * Math.max(0, Math.min(a[3], c[3]) - Math.max(a[1], c[1]));
+    const pr = pop.getBoundingClientRect(); if (typing && popOf === S && !over([pr.left, pr.top, pr.right, pr.bottom], b)) return;
     const others = draw.hits.filter(o => !solid(o) && o.a > .25).map(o => px(o.box));                          // the side that covers the least of the other items
-    const best = [[b[0], b[3] + g], [b[2] + g, b[1]], [b[0], b[1] - q - g], [b[0] - w - g, b[1]]].map(([x, y]) => { x = in1(x, 8, innerWidth - w - 8); y = in1(y, 8, innerHeight - q - 8); const a = [x, y, x + w, y + q]; return {x, y, cost: over(a, b) * 20 + others.reduce((n, o) => n + over(a, o), 0)}; }).sort((a, c) => a.cost - c.cost)[0];
-    pop.style.left = best.x + 'px'; pop.style.top = best.y + 'px';
+    const best = [[b[0], b[3] + g], [b[2] + g, b[1]], [b[0], b[1] - q - g], [b[0] - w - g, b[1]], [r.left - w - g, b[1]], [b[0], r.bottom + g]].map(([x, y]) => { x = in1(x, 8, innerWidth - w - 8); y = in1(y, 8, innerHeight - q - 8); const a = [x, y, x + w, y + q]; return {x, y, cost: over(a, b) * 20 + others.reduce((n, o) => n + over(a, o), 0)}; }).sort((a, c) => a.cost - c.cost)[0];
+    popOf = S; pop.style.left = best.x + 'px'; pop.style.top = best.y + 'px';
   };
   deck.onFrames.push(onFrame);
 
@@ -243,7 +256,7 @@ export async function openEditor(deck, api, onToggle) {
     const x = t(), b = sel.block && blockOf(sel), e = () => b || editOf(sel), h = find(sel), raw = b ? b.text : sel.raw, type = b ? b.type : sel.kind;
     if (type === 'text' || type === 'math') {
       const now = b ? deck.T(b.text) : (() => { const r = editOf(sel), v = r && r.text != null ? (typeof r.text === 'object' ? r.text[deck.lang] : r.text) : null; return v ?? (sel.dyn ? toDyn(sel.src) : sel.src); })();
-      const ta = el('textarea', {rows: Math.min(6, Math.max(type === 'math' ? 2 : 1, String(now).split('\n').length, Math.ceil(String(now).length / 34))), spellcheck: 'false', 'aria-label': x[type], oninput: () => {
+      const ta = el('textarea', {rows: Math.min(10, Math.max(type === 'math' ? 2 : 1, String(now).split('\n').length, Math.ceil(String(now).length / 34))), spellcheck: 'false', 'aria-label': x[type], oninput: () => {
         begin(); if (b) b.text = setL(b.text, b.text, deck.lang, ta.value);
         else { const r = record(sel), orig = sel.dyn ? toDyn(sel.src) : sel.src; if (ta.value === orig && typeof sel.raw !== 'object') delete r.text; else r.text = setL(sel.raw, r.text, deck.lang, ta.value); }
         touch();
@@ -258,7 +271,7 @@ export async function openEditor(deck, api, onToggle) {
     }
     if (b && type === 'text') row.append(B('', 'B', () => commit(() => b.b = !b.b, {dom: false}), {class: 'bold'}));
     if (type !== 'mask' && type !== 'img') row.append(...COLORS.map(c => el('button', {type: 'button', class: 'sw', style: 'background:' + c, 'aria-label': c, onclick: () => commit(() => { (b || record(sel)).c = c; }, {dom: false})})));
-    if (b && type === 'text' && b.w) row.append(B('', x.auto, () => commit(() => b.w = 0, {dom: false})));
+    if (type === 'text' && e() && e().w) row.append(B('auto', x.auto, () => { commit(() => { if (b) b.w = 0; else delete e().w; }, {dom: false}); buildPop(); }));
     pop.append(row);
     if (b) {                                                                                    // on which steps of this page
       const st = cur().v.steps, [i0, i1] = blockRange(b, st), opt = (i, on) => el('option', {value: i, selected: i === on}, x.stepN(i + 1));

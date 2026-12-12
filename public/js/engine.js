@@ -81,27 +81,67 @@ export function createDeck({scenes, i18n, doc}) {
   // receives what was drawn and where (used by the editor); `d.p` = progress; `d.dry` = record only, paint nothing.
   const FONT = 'system-ui,"PingFang SC","Microsoft YaHei",sans-serif', {drawImage: rawDraw, fillText: rawText} = CanvasRenderingContext2D.prototype;
   const srcOf = im => im instanceof HTMLImageElement && im.src && !im.src.startsWith('data:') ? im.src.replace(location.origin + location.pathname.replace(/[^/]*$/, ''), '') : null;
+  const PAD = 24;                                                                // what is edited keeps this distance from the edge when it has to wrap
+  // how far a box has to move to be on the stage (a box larger than the stage: to cover it)
+  const inside = b => [[-b[0], W - b[2]], [-b[1], H - b[3]]].map(([p, q]) => clamp(0, Math.min(p, q), Math.max(p, q)));
+  function wrap(g, s, w) {
+    const out = [];
+    for (const para of String(s).split('\n')) {
+      let line = [], txt = '';                                                   // line = its words and characters
+      for (const t of w > 0 ? para.match(/[\u2e80-\uffef]|\s+|[^\s\u2e80-\uffef]+/g) || [''] : [para]) {
+        if (txt && g.measureText(txt + t).width > w) {
+          const last = /^[，。、；：！？）》」』”’…,.;:!?)]/.test(t) && line.length > 1 ? line.pop() : '';      // a line does not begin with a closing mark
+          out.push(line.join('')); line = last ? [last, t] : t.trimStart() ? [t] : [];
+        } else line.push(t);
+        txt = line.join('');
+      }
+      out.push(txt);
+    }
+    return out;
+  }
+  // lines, font size and box width of a text: `w` = chosen width or 0, `room` = space up to the edge of the stage. Wraps what does
+  // not fit, at most as wide as the stage, and gets smaller when it would be higher than the stage. k = stage units per unit.
+  const FITS = new Map();
+  function fitText(g, s, font, size, w, room, lead, k = 1) {
+    const id = [s, font(size), w, Math.round(room), k].join('|'); let r = FITS.get(id); if (r) { g.font = font(r.s); return r; }
+    const most = (W - 2 * PAD) / k, high = (H - 2 * PAD) / k; let q = size, ls, box;
+    for (;;) {
+      g.font = font(q); const full = Math.max(...String(s).split('\n').map(t => g.measureText(t).width));
+      box = w ? Math.min(w, most) : full <= room + PAD / k ? 0 : Math.min(full, most, Math.max(room, 480 / k)); ls = wrap(g, s, box + (box ? .5 : 0));
+      if (ls.length * q * lead <= high || q < 12) break; q *= .94;
+    }
+    if (FITS.size > 300) FITS.clear(); r = {ls, s: q, w: box}; FITS.set(id, r); return r;
+  }
   function makeDraw(g) {
     let unit = 1;                                                              // canvas px per stage unit
     const at = (x, y) => { const m = g.getTransform(); return [(m.a * x + m.c * y + m.e) / unit, (m.b * x + m.d * y + m.f) / unit]; };
+    const stageBox = b => { const P = [[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]].map(p => at(...p)), X = P.map(p => p[0]), Y = P.map(p => p[1]); return [Math.min(...X), Math.min(...Y), Math.max(...X), Math.max(...Y)]; };
     const hit = (kind, raw, e, x, y, b, a, o) => {                             // b = local box [x0, y0, x1, y1]
-      const P = [[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]].map(p => at(...p)), X = P.map(p => p[0] + (e && e.dx || 0)), Y = P.map(p => p[1] + (e && e.dy || 0));
-      d.hits.push({kind, raw, src: String(T(raw)), e, at: at(x, y), box: [Math.min(...X), Math.min(...Y), Math.max(...X), Math.max(...Y)], a, scope: d.scope, ...o});
+      const q = stageBox(b), dx = o.dx ?? (e && e.dx || 0), dy = o.dy ?? (e && e.dy || 0);
+      d.hits.push({kind, raw, src: String(T(raw)), e, at: at(x, y), box: [q[0] + dx, q[1] + dy, q[2] + dx, q[3] + dy], a, scope: d.scope, ...o});
     };
     const d = {
       g, W, H, T, ed: null, hits: null, scope: null, p: null, dry: false, begin(u, p) { unit = u; d.p = p; w2.begin(u); }, end() { w2.end(); },
       text(s, x, y, o = {}) {
         const raw = s; let sz = o.s || 40, c = o.c || '#EEF2F8', e = null; s = T(s);
         if (d.ed) { e = findEdit(d.ed, 'text', raw, () => at(x, y)); if (e) { if (e.hide) return; s = editText(e, raw, LANG); sz *= e.k || 1; c = e.c || c; } }
-        const x1 = x, y1 = y, al = clamp(o.alpha ?? 1);
-        g.font = `${o.w || 600} ${sz}px ${o.f || FONT}`; g.fillStyle = c; g.textAlign = o.a || 'left'; g.textBaseline = o.b || 'middle'; g.globalAlpha = al;
-        const ls = e ? String(s).split('\n') : [s]; w2.put(() => ls.forEach((t, i) => rawText.call(g, t, Math.round(x1), Math.round(y1 + i * sz * 1.35))), e && e.dx, e && e.dy); g.globalAlpha = 1;
-        if (d.hits) { const w = Math.max(...ls.map(t => g.measureText(t).width)), x0 = o.a === 'center' ? x1 - w / 2 : o.a === 'right' ? x1 - w : x1, t = o.b === 'top' ? 0 : o.b === 'alphabetic' || o.b === 'bottom' ? -sz : -sz * .6;
-          hit('text', raw, e, x, y, [x0, y1 + t, x0 + w, y1 + t + sz * 1.2 + (ls.length - 1) * sz * 1.35], al, {size: sz, color: c}); }
+        const al = clamp(o.alpha ?? 1), font = q => `${o.w || 600} ${q}px ${o.f || FONT}`; let ls = [s], wide = 0, dx = 0, dy = 0;
+        const boxAt = () => { const w = Math.max(wide, ...ls.map(t => g.measureText(t).width)), x0 = o.a === 'center' ? x - w / 2 : o.a === 'right' ? x - w : x, t = o.b === 'top' ? 0 : o.b === 'alphabetic' || o.b === 'bottom' ? -sz : -sz * .6; return [x0, y + t, x0 + w, y + t + sz * 1.2 + (ls.length - 1) * sz * 1.35]; };
+        g.font = font(sz);
+        if (e) {                                                               // an edited text stays on the stage: long lines wrap, and it is kept inside
+          const m = g.getTransform(), k = Math.hypot(m.a, m.b) / unit, flat = Math.abs(m.b) < 1e-6; ls = String(s).split('\n'); dx = e.dx || 0; dy = e.dy || 0;
+          if (flat && (e.w || e.text != null || e.k > 1)) {
+            const ax = at(x, y)[0] + dx, room = o.a === 'center' ? 2 * Math.min(ax, W - ax) - 2 * PAD : o.a === 'right' ? ax - PAD : W - PAD - ax, f = fitText(g, s, font, sz, e.w ? e.w / k : 0, room / k, 1.35, k); ls = f.ls; sz = f.s; wide = f.w;
+          }
+          const q = stageBox(boxAt()), [ix, iy] = inside([q[0] + dx, q[1] + dy, q[2] + dx, q[3] + dy]); dx += ix; dy += iy;
+        }
+        g.fillStyle = c; g.textAlign = o.a || 'left'; g.textBaseline = o.b || 'middle'; g.globalAlpha = al;
+        w2.put(() => ls.forEach((t, i) => rawText.call(g, t, Math.round(x), Math.round(y + i * sz * 1.35))), dx, dy); g.globalAlpha = 1;
+        if (d.hits) hit('text', raw, e, x, y, boxAt(), al, {size: sz, color: c, al: o.a || 'left', wide, dx, dy, flat: Math.abs(g.getTransform().b) < 1e-6});
       },
       width(s, w = 600, sz = 40) {
         const e = d.ed && findEdit(d.ed, 'text', s, () => [-1e4, -1e4]), t = e && !e.hide ? editText(e, s, LANG) : T(s); if (e && e.k) sz *= e.k;
-        g.font = `${w} ${sz}px ${FONT}`; return Math.max(...String(t).split('\n').map(l => g.measureText(l).width));
+        g.font = `${w} ${sz}px ${FONT}`; const n = Math.max(...String(t).split('\n').map(l => g.measureText(l).width)); return e ? Math.min(n, W - 2 * PAD - 60) : n;
       },
       // LaTeX on the stage: MathJax renders each formula once to a self-contained SVG image.
       // x, y = anchor; o.s = font size in px, o.a = left | center | right, o.c = colour. Returns the width drawn (0 until ready).
@@ -109,10 +149,12 @@ export function createDeck({scenes, i18n, doc}) {
         const raw = tex; let k = 1, c = o.c || '#EEF2F8', e = null;
         if (d.ed) { e = findEdit(d.ed, 'math', raw, () => at(x, y)); if (e) { if (e.hide) return 0; tex = editText(e, raw, LANG); k = e.k || 1; c = e.c || c; } }
         const m = mathImg(tex, c); if (!m || !m.ok) return 0;
+        if (e) k *= Math.min(1, (W - 2 * PAD) / (m.w * .442 * (o.s || 40) * k));
         const ex = .442 * (o.s || 40) * k, w = m.w * ex, h = m.h * ex, a = clamp(o.alpha ?? 1); if (a <= 0) return w;
         const y1 = y, x0 = o.a === 'center' ? x - w / 2 : o.a === 'right' ? x - w : x;
-        g.globalAlpha = a; w2.put(() => rawDraw.call(g, m.img, Math.round(x0), Math.round(y1 - h / 2), w, h), e && e.dx, e && e.dy); g.globalAlpha = 1;
-        if (d.hits) hit('math', raw, e, x, y, [x0, y1 - h / 2, x0 + w, y1 + h / 2], a, {size: (o.s || 40) * k, color: c});
+        let dx = e && e.dx || 0, dy = e && e.dy || 0; const b = [x0, y1 - h / 2, x0 + w, y1 + h / 2]; if (e) { const q = stageBox(b), [ix, iy] = inside([q[0] + dx, q[1] + dy, q[2] + dx, q[3] + dy]); dx += ix; dy += iy; }
+        g.globalAlpha = a; w2.put(() => rawDraw.call(g, m.img, Math.round(x0), Math.round(y1 - h / 2), w, h), dx, dy); g.globalAlpha = 1;
+        if (d.hits) hit('math', raw, e, x, y, b, a, {size: (o.s || 40) * k, color: c, dx, dy});
         return w;
       },
       mathW(tex, s = 40) { const e = d.ed && findEdit(d.ed, 'math', tex, () => [-1e4, -1e4]), m = mathImg(e ? editText(e, tex, LANG) : tex, '#EEF2F8'); return m && m.ok ? m.w * .442 * s * (e && e.k || 1) : 0; },
@@ -133,37 +175,30 @@ export function createDeck({scenes, i18n, doc}) {
   // Stage items added on the web, drawn over the page: text | math | img | box | arrow | mask (covers what is below it).
   const PICS = new Map(), BG = '#05080D';
   const pic = src => { let im = PICS.get(src); if (!im) { im = new Image(); im.src = src; PICS.set(src, im); } return im; };
-  function wrap(g, s, w) {
-    const out = [];
-    for (const para of String(s).split('\n')) {
-      let line = ''; for (const t of w > 0 ? para.match(/[\u2e80-\uffef]|\s+|[^\s\u2e80-\uffef]+/g) || [''] : [para]) { if (line && g.measureText(line + t).width > w) { out.push(line); line = t.trimStart(); } else line += t; }
-      out.push(line);
-    }
-    return out;
-  }
   function drawBlocks(d, v, i, f) {
     const list = v.ed.blocks; if (!list || !list.length) return; const g = d.g;
     for (const b of [...list.filter(b => b.type === 'mask'), ...list.filter(b => b.type !== 'mask')]) {
       const [i0, i1] = blockRange(b, v.steps); if (i < i0 || i > i1) continue;
-      const a = i === i0 && i0 > 0 ? ease(ramp(f, 0, .18)) : 1; let box = [b.x, b.y, b.x + (b.w || 0), b.y + (b.h || 0)];
-      g.save(); g.globalAlpha = a; g.setLineDash([]);
+      const a = i === i0 && i0 > 0 ? ease(ramp(f, 0, .18)) : 1; let box = [b.x, b.y, b.x + (b.w || 0), b.y + (b.h || 0)], ox = 0, oy = 0, wide = 0;
+      const keep = () => { [ox, oy] = inside(box); g.translate(ox, oy); box = [box[0] + ox, box[1] + oy, box[2] + ox, box[3] + oy]; };       // nothing is drawn out of sight
+      g.save(); g.globalAlpha = a; g.setLineDash([]); if (b.type === 'arrow') box = [Math.min(b.x, b.x + b.w), Math.min(b.y, b.y + b.h), Math.max(b.x, b.x + b.w), Math.max(b.y, b.y + b.h)]; if (b.type !== 'math' && b.type !== 'text') keep();
       if (b.type === 'mask') { g.fillStyle = BG; g.fillRect(b.x, b.y, b.w, b.h); }
       else if (b.type === 'box') { g.beginPath(); g.roundRect(b.x, b.y, b.w, b.h, 14); g.fillStyle = b.c; g.globalAlpha = a * .1; g.fill(); g.globalAlpha = a; g.strokeStyle = b.c; g.lineWidth = 3; g.stroke(); }
       else if (b.type === 'arrow') {
         const x1 = b.x + b.w, y1 = b.y + b.h, t = Math.atan2(b.h, b.w), q = 24; g.strokeStyle = g.fillStyle = b.c; g.lineWidth = 6; g.lineCap = 'round';
         g.beginPath(); g.moveTo(b.x, b.y); g.lineTo(x1 - Math.cos(t) * q * .7, y1 - Math.sin(t) * q * .7); g.stroke();
         g.beginPath(); g.moveTo(x1, y1); g.lineTo(x1 - Math.cos(t - .45) * q, y1 - Math.sin(t - .45) * q); g.lineTo(x1 - Math.cos(t + .45) * q, y1 - Math.sin(t + .45) * q); g.fill();
-        box = [Math.min(b.x, x1) - 12, Math.min(b.y, y1) - 12, Math.max(b.x, x1) + 12, Math.max(b.y, y1) + 12];
+        box = [box[0] - 12, box[1] - 12, box[2] + 12, box[3] + 12];
       } else if (b.type === 'img') {
         const im = pic(b.src); if (im.complete && im.naturalWidth) { const k = Math.min(b.w / im.naturalWidth, b.h / im.naturalHeight), w = im.naturalWidth * k, h = im.naturalHeight * k; rawDraw.call(g, im, b.x + (b.w - w) / 2, b.y + (b.h - h) / 2, w, h); }
       } else if (b.type === 'math') {
-        const m = mathImg(T(b.text), b.c || '#EEF2F8'), s = .442 * (b.s || 48); if (m && m.ok) { rawDraw.call(g, m.img, b.x, b.y, m.w * s, m.h * s); box = [b.x, b.y, b.x + m.w * s, b.y + m.h * s]; } else box = [b.x, b.y, b.x + 120, b.y + 60];
+        const m = mathImg(T(b.text), b.c || '#EEF2F8'), s = m && m.ok ? Math.min(.442 * (b.s || 48), (W - 2 * PAD) / m.w, (H - 2 * PAD) / m.h) : 0; box = [b.x, b.y, b.x + (s ? m.w * s : 120), b.y + (s ? m.h * s : 60)]; keep(); if (s) rawDraw.call(g, m.img, b.x, b.y, m.w * s, m.h * s);
       } else {
-        const s = b.s || 40, lh = s * 1.4; g.font = `${b.b ? 800 : 500} ${s}px ${FONT}`; g.fillStyle = b.c || '#EEF2F8'; g.textBaseline = 'middle'; g.textAlign = b.al || 'left';
-        const ls = wrap(g, T(b.text), b.w), w = b.w || Math.max(40, ...ls.map(t => g.measureText(t).width)), ax = b.al === 'center' ? b.x + w / 2 : b.al === 'right' ? b.x + w : b.x;
-        ls.forEach((t, n) => g.fillText(t, ax, b.y + lh * (n + .5))); box = [b.x, b.y, b.x + w, b.y + lh * ls.length];
+        const txt = T(b.text), f = fitText(g, txt, q => `${b.b ? 800 : 500} ${q}px ${FONT}`, b.s || 40, b.w || 0, W - PAD - Math.max(b.x, PAD), 1.4), lh = f.s * 1.4, ls = f.ls; wide = f.w; g.fillStyle = b.c || '#EEF2F8'; g.textBaseline = 'middle'; g.textAlign = b.al || 'left';
+        const w = wide || Math.max(40, ...ls.map(t => g.measureText(t).width)), ax = b.al === 'center' ? b.x + w / 2 : b.al === 'right' ? b.x + w : b.x;
+        box = [b.x, b.y, b.x + w, b.y + lh * ls.length]; keep(); ls.forEach((t, n) => g.fillText(t, ax, b.y + lh * (n + .5)));
       }
-      g.restore(); if (d.hits) d.hits.push({block: b.id, b, box, a: 1});
+      g.restore(); if (d.hits) d.hits.push({block: b.id, b, box, a: 1, ox, oy, wide});
     }
   }
 
