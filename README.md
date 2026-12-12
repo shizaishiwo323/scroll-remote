@@ -69,6 +69,7 @@ A talk is not a stack of slides. You want to read your notes without turning you
 </div>
 
 - Click a stage text to select it, double-click to edit, drag to move, Delete to remove. Narration and titles: click and type.
+- Drag a frame around several items to move or delete them together. Axes, curves and other drawn shapes can be moved and deleted too.
 - You decide who may edit: people with a separate edit key, or everyone who has your private link. Screen links can only ever watch.
 - Edits are not written into `scenes.js` but kept as a separate document, so you can go on changing the code and the web edits still apply on top.
 

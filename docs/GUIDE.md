@@ -58,18 +58,19 @@ To do without a second key, give the site a `VIEW_KEY` ([below](#only-for-people
 |---|---|
 | Change a text or formula on the stage | Select it, double-click, edit in the panel next to it; the stage follows as you type; Enter confirms |
 | Move, resize, recolour, delete | Drag (or arrow keys); A− / A+ and the colour dots in the panel; Delete |
+| Several items at once | Press on an empty spot of the stage and drag a frame around them, then drag or delete them together. Shift + click adds or removes one, Ctrl / ⌘ + A selects all, Esc none |
 | Add something | Toolbar: text, formula (needs MathJax), picture (or paste one), box, arrow, cover. Each new item can be limited to a range of steps |
-| Remove a drawing | Curves and diagrams are drawn stroke by stroke in code and cannot be selected; put a "cover" over them, then add new items |
+| Axes, curves, bars, arrows, dots, 3D models | Click on the line or shape (or frame it): they can be moved and deleted. "Select the whole chart" takes an axis with its labels and curves |
 | Narration, titles | Click on the left and type; below each step and page are buttons to add, delete and move |
 | Change your mind | Undo / redo; "Changes" restores single edits or loads one of the last 40 versions |
 
 Nothing is published until you press "Save"; screens that are presenting then update by themselves. Unsaved work is kept as a draft in the browser. If two devices edit at once, the second one to save is told, not silently overwritten.
 
-**Where edits live.** The Worker's `Doc` Durable Object holds one edit document (format: top of [`doc.js`](../public/js/doc.js)) that says which source text on which page became what. It is laid over `scenes.js` when the deck is shown; the code itself does not change. If you later change a source text in the code, web edits of that text no longer apply and are flagged under "Changes"; all others keep working. Numbers that run with an animation appear as `{1}` `{2}`; keep them when you edit the words around them.
+**Where edits live.** The Worker's `Doc` Durable Object holds one edit document (format: top of [`doc.js`](../public/js/doc.js)) that says which source text on which page became what. It is laid over `scenes.js` when the deck is shown; the code itself does not change. If you later change a source text in the code (or the place, size or colour of a shape), web edits of it no longer apply and are flagged under "Changes"; all others keep working. Numbers that run with an animation appear as `{1}` `{2}`; keep them when you edit the words around them.
 
 **Without the Worker.** With `python -m http.server` on your own computer the "Edit" button works right away and edits stay in that browser. "Export" gives `doc.json`; put it into `public/` to publish it with the site.
 
-**One rule for scene code.** Draw text with `d.text` and formulas with `d.math`; text painted directly with `d.g.fillText` cannot be selected.
+**Scene code.** Draw text with `d.text` and formulas with `d.math`; text painted directly with `d.g.fillText` can be moved and deleted but not rewritten. What is drawn between one `g.save()` and its `g.restore()` counts as one shape, outside of them every stroke or fill is a shape of its own ([`shapes.js`](../public/js/shapes.js)).
 
 ## Readable without JavaScript
 
@@ -98,7 +99,7 @@ npx wrangler secret put ADMIN_KEY         # enter a random string, ≥16 charact
 `wrangler.jsonc` also takes your own domain (`routes`), the longest lifetime `MAX_HOURS` and random screen domains `SCREEN_HOSTS`. Note: don’t `export` plain constants from the entry module (Workers treats named exports as entry points and requests hang).
 
 ```
-public/            static pages (engine.js · remote.js · scenes.js · doc.js edit document and plain text · edit.js / editor.js the editor)
+public/            static pages (engine.js · remote.js · scenes.js · doc.js edit document and plain text · shapes.js finds drawn shapes · edit.js / editor.js the editor)
 public/shots/      screenshot of every step (made by tools/shots.mjs)
 tools/             export-text.mjs full text · shots.mjs screenshots · test.mjs tests
 public/vendor/     three.js r170 (MIT)

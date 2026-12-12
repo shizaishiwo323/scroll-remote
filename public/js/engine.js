@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import {RoomEnvironment} from '../vendor/RoomEnvironment.js';
 import {buildView, blockRange, findEdit, editText, pick, L} from './doc.js';
+import {watch} from './shapes.js';
 
 export const W = 1920, H = 1080;
 export const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
@@ -75,25 +76,26 @@ export function createDeck({scenes, i18n, doc}) {
   scenes.forEach(sc => { if (sc.setup) { sc.group = new THREE.Group(); sc.group.visible = false; S3.add(sc.group); sc.setup(sc.group, ctx3); } });
 
   // ---------- 2D overlay helpers (1920×1080 units) ----------
-  // Every text / formula / picture goes through these functions, which is where edits are applied. `d.ed` = the edits
-  // of the page being drawn; `d.hits` = null, or an array that receives what was drawn and where (used by the editor).
-  const FONT = 'system-ui,"PingFang SC","Microsoft YaHei",sans-serif', rawDraw = CanvasRenderingContext2D.prototype.drawImage;
+  // Every text / formula / picture goes through these functions, which is where edits are applied; shapes drawn straight
+  // on d.g are watched by shapes.js. `d.ed` = the edits of the page being drawn; `d.hits` = null, or an array that
+  // receives what was drawn and where (used by the editor); `d.p` = progress; `d.dry` = record only, paint nothing.
+  const FONT = 'system-ui,"PingFang SC","Microsoft YaHei",sans-serif', {drawImage: rawDraw, fillText: rawText} = CanvasRenderingContext2D.prototype;
   const srcOf = im => im instanceof HTMLImageElement && im.src && !im.src.startsWith('data:') ? im.src.replace(location.origin + location.pathname.replace(/[^/]*$/, ''), '') : null;
   function makeDraw(g) {
     let unit = 1;                                                              // canvas px per stage unit
     const at = (x, y) => { const m = g.getTransform(); return [(m.a * x + m.c * y + m.e) / unit, (m.b * x + m.d * y + m.f) / unit]; };
     const hit = (kind, raw, e, x, y, b, a, o) => {                             // b = local box [x0, y0, x1, y1]
-      const P = [[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]].map(p => at(...p)), X = P.map(p => p[0]), Y = P.map(p => p[1]);
+      const P = [[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]].map(p => at(...p)), X = P.map(p => p[0] + (e && e.dx || 0)), Y = P.map(p => p[1] + (e && e.dy || 0));
       d.hits.push({kind, raw, src: String(T(raw)), e, at: at(x, y), box: [Math.min(...X), Math.min(...Y), Math.max(...X), Math.max(...Y)], a, scope: d.scope, ...o});
     };
     const d = {
-      g, W, H, T, ed: null, hits: null, scope: null, set unit(u) { unit = u; },
+      g, W, H, T, ed: null, hits: null, scope: null, p: null, dry: false, begin(u, p) { unit = u; d.p = p; w2.begin(u); }, end() { w2.end(); },
       text(s, x, y, o = {}) {
         const raw = s; let sz = o.s || 40, c = o.c || '#EEF2F8', e = null; s = T(s);
         if (d.ed) { e = findEdit(d.ed, 'text', raw, () => at(x, y)); if (e) { if (e.hide) return; s = editText(e, raw, LANG); sz *= e.k || 1; c = e.c || c; } }
-        const x1 = x + (e && e.dx || 0), y1 = y + (e && e.dy || 0), al = clamp(o.alpha ?? 1);
+        const x1 = x, y1 = y, al = clamp(o.alpha ?? 1);
         g.font = `${o.w || 600} ${sz}px ${o.f || FONT}`; g.fillStyle = c; g.textAlign = o.a || 'left'; g.textBaseline = o.b || 'middle'; g.globalAlpha = al;
-        const ls = e ? String(s).split('\n') : [s]; ls.forEach((t, i) => g.fillText(t, Math.round(x1), Math.round(y1 + i * sz * 1.35))); g.globalAlpha = 1;
+        const ls = e ? String(s).split('\n') : [s]; w2.put(() => ls.forEach((t, i) => rawText.call(g, t, Math.round(x1), Math.round(y1 + i * sz * 1.35))), e && e.dx, e && e.dy); g.globalAlpha = 1;
         if (d.hits) { const w = Math.max(...ls.map(t => g.measureText(t).width)), x0 = o.a === 'center' ? x1 - w / 2 : o.a === 'right' ? x1 - w : x1, t = o.b === 'top' ? 0 : o.b === 'alphabetic' || o.b === 'bottom' ? -sz : -sz * .6;
           hit('text', raw, e, x, y, [x0, y1 + t, x0 + w, y1 + t + sz * 1.2 + (ls.length - 1) * sz * 1.35], al, {size: sz, color: c}); }
       },
@@ -108,8 +110,8 @@ export function createDeck({scenes, i18n, doc}) {
         if (d.ed) { e = findEdit(d.ed, 'math', raw, () => at(x, y)); if (e) { if (e.hide) return 0; tex = editText(e, raw, LANG); k = e.k || 1; c = e.c || c; } }
         const m = mathImg(tex, c); if (!m || !m.ok) return 0;
         const ex = .442 * (o.s || 40) * k, w = m.w * ex, h = m.h * ex, a = clamp(o.alpha ?? 1); if (a <= 0) return w;
-        const x1 = x + (e && e.dx || 0), y1 = y + (e && e.dy || 0), x0 = o.a === 'center' ? x1 - w / 2 : o.a === 'right' ? x1 - w : x1;
-        g.globalAlpha = a; rawDraw.call(g, m.img, Math.round(x0), Math.round(y1 - h / 2), w, h); g.globalAlpha = 1;
+        const y1 = y, x0 = o.a === 'center' ? x - w / 2 : o.a === 'right' ? x - w : x;
+        g.globalAlpha = a; w2.put(() => rawDraw.call(g, m.img, Math.round(x0), Math.round(y1 - h / 2), w, h), e && e.dx, e && e.dy); g.globalAlpha = 1;
         if (d.hits) hit('math', raw, e, x, y, [x0, y1 - h / 2, x0 + w, y1 + h / 2], a, {size: (o.s || 40) * k, color: c});
         return w;
       },
@@ -117,12 +119,13 @@ export function createDeck({scenes, i18n, doc}) {
       toScreen(v3) { const p = v3.clone().project(cam); return [(p.x + 1) / 2 * W, (1 - p.y) / 2 * H]; },
     };
     g.drawImage = (im, ...r) => {                                              // pictures from files are editable too
-      const src = d.ed || d.hits ? srcOf(im) : null; if (src == null) return rawDraw.call(g, im, ...r);
+      const src = d.ed || d.hits ? srcOf(im) : null; if (src == null) return w2.picture(im, r, () => rawDraw.call(g, im, ...r));
       const j = r.length === 8 ? 4 : 0, x = r[j], y = r[j + 1], e = d.ed && findEdit(d.ed, 'img', src, () => at(x, y)); if (e && e.hide) return;
-      if (e) { const k = e.k || 1; r[j] += e.dx || 0; r[j + 1] += e.dy || 0; if (r.length === 2) r.push(im.naturalWidth, im.naturalHeight); r[j + 2] *= k; r[j + 3] *= k; }
-      rawDraw.call(g, im, ...r);
+      if (e) { const k = e.k || 1; if (r.length === 2) r.push(im.naturalWidth, im.naturalHeight); r[j + 2] *= k; r[j + 3] *= k; }
+      w2.put(() => rawDraw.call(g, im, ...r), e && e.dx, e && e.dy);
       if (d.hits) hit('img', src, e, x, y, [r[j], r[j + 1], r[j] + (r[j + 2] || im.naturalWidth), r[j + 1] + (r[j + 3] || im.naturalHeight)], g.globalAlpha, {});
     };
+    const w2 = watch(g, d);
     return d;
   }
   const draw = makeDraw(g);
@@ -190,14 +193,23 @@ export function createDeck({scenes, i18n, doc}) {
       snap = true; scrollToPos(k, pos.f);
     }
   };
-  // what page `vi` draws at progress p, without showing it (the editor uses this to tell changing numbers from fixed text)
+  // what page `vi` draws in the course of time, without showing it (the editor tells by it what moves and what stays):
+  // {sweep: [{p, H: hits}], runs: [[from, to), …]} — first through the whole page, then 12 s of clock in each step that moves with it
   let dummy = null;
-  deck.probe = (vi, p, clk = clock) => {
-    const v = VIEW[vi]; if (!v.sc.draw) return [];
-    if (!dummy) { const c = document.createElement('canvas'); c.width = W; c.height = H; dummy = makeDraw(c.getContext('2d')); }
-    dummy.g.setTransform(1, 0, 0, 1, 0, 0); dummy.ed = null; dummy.hits = [];
-    try { v.sc.draw(dummy, p, {clock: clk, dt: 0, step: Math.min(v.sc.steps.length - 1, Math.floor(p * v.sc.steps.length))}); } catch (e) {}
-    return dummy.hits;
+  deck.sweep = vi => {
+    const v = VIEW[vi], sc = v.sc, sweep = [], runs = []; if (!sc.draw) return {sweep, runs};
+    if (!dummy) { const c = document.createElement('canvas'); c.width = c.height = 8; dummy = makeDraw(c.getContext('2d')); dummy.dry = true; }
+    const n = sc.steps.length, N = clamp(n * 30, 90, 360), shot = (p, clk, dt) => {
+      dummy.g.setTransform(1, 0, 0, 1, 0, 0); dummy.ed = null; dummy.hits = []; dummy.scope = v.key; dummy.begin(1, p);
+      try { sc.draw(dummy, p, {clock: clk, dt, step: Math.min(n - 1, Math.floor(p * n))}); } catch (e) {} dummy.end(); sweep.push({p, H: dummy.hits});
+    };
+    for (let i = 0; i <= N; i++) shot(Math.min(i / N, .9999), clock, 0); runs.push([0, sweep.length]);
+    const looks = () => JSON.stringify(sweep.pop().H.map(h => [h.look || h.src, h.at]));
+    for (let j = 0; j < n; j++) {
+      const a = sweep.length, p = (j + .6) / n, seen = [0, .7, 1.9].map(t => { shot(p, clock + t, .14); return looks(); }); if (seen[1] === seen[0] && seen[2] === seen[0]) continue;      // the clock moves nothing here
+      for (let i = 0; i < 90; i++) shot(p, clock + i * .14, .14); runs.push([a, sweep.length]);
+    }
+    return {sweep, runs};
   };
   deck.setLang = (l, keepPos = true) => {
     if (l === LANG) return; const pos = keepPos && MODE === 'normal' ? posFromScroll() : null; LANG = l;
@@ -335,6 +347,11 @@ export function createDeck({scenes, i18n, doc}) {
   function resize() { const r = stage.getBoundingClientRect(); cssW = r.width; dpr = Math.min(devicePixelRatio || 1, 2); R3.setPixelRatio(dpr); R3.setSize(r.width, r.height, false); ov.width = Math.round(r.width * dpr); ov.height = Math.round(r.height * dpr); }
   new ResizeObserver(resize).observe(stage); resize();
   let Gcur = 0, snap = true, prevK = -1, lastScene = null, last = performance.now(), clock = 0, fadeT = 1;
+  const boxOf = o => {                              // where a 3D object is on the stage
+    const b = new THREE.Box3().setFromObject(o), q = [1e9, 1e9, -1e9, -1e9]; if (b.isEmpty()) return [0, 0, 0, 0];
+    for (let i = 0; i < 8; i++) { const [x, y] = draw.toScreen(new THREE.Vector3(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z)); q[0] = Math.min(q[0], x); q[1] = Math.min(q[1], y); q[2] = Math.max(q[2], x); q[3] = Math.max(q[3], y); }
+    return [Math.max(4, q[0]), Math.max(4, q[1]), Math.min(W - 4, q[2]), Math.min(H - 4, q[3])];
+  };
   function frame(now) {
     const dt = Math.min(.1, (now - last) / 1000); last = now; clock += dt;
     // target position: scroll (presenter) · remote state (screen following a phone) · local auto-play (screen with a clicker)
@@ -352,22 +369,24 @@ export function createDeck({scenes, i18n, doc}) {
     // 3D
     scenes.forEach(s => s.group && (s.group.visible = s === sc));
     has3d = !!(sc.group && sc.cam);
-    if (has3d) {
+    const gl3 = has3d && (v.ed.edits || []).find(e => e.kind === 'gl'); if (gl3 && gl3.hide) { has3d = false; sc.group.visible = false; }      // the 3D model can be removed or moved on the web too
+    if (sc.group && sc.cam) {
       sc.update && sc.update(p, {clock, dt, U, THREE});
       const c = sc.cam(p), az = c.az + U.az, el = clamp(c.el + U.el, -1.35, 1.35), d = c.d * U.zoom, tg = new THREE.Vector3(...(c.target || [0, 0, 0]));
       cam.position.set(tg.x + Math.sin(az) * Math.cos(el) * d, tg.y + Math.sin(el) * d, tg.z + Math.cos(az) * Math.cos(el) * d); cam.lookAt(tg);
-      cam.setViewOffset(W, H, -(c.shift || 0) * W, 0, W, H); cam.updateMatrixWorld(); R3.render(S3, cam);
+      cam.setViewOffset(W, H, -(c.shift || 0) * W - (gl3 && gl3.dx || 0), -(gl3 && gl3.dy || 0), W, H); cam.updateMatrixWorld(); R3.render(S3, cam);
     } else { R3.setClearColor('#05080D'); R3.clear(); }
     // 2D overlay
     const s2 = ov.width / W; g.setTransform(s2, 0, 0, s2, 0, 0); g.clearRect(0, 0, W, H);
-    const E = doc && doc.scenes || {}; draw.unit = s2; draw.ed = v.ed.edits || null; draw.scope = v.key; if (draw.hits) draw.hits = [];
-    sc.draw && sc.draw(draw, p, {clock, dt, step: Math.max(0, st.j)});
-    drawBlocks(draw, v, st.i, f); draw.ed = E['*'] && E['*'].edits || null; draw.scope = '*';
+    const E = doc && doc.scenes || {}; draw.ed = v.ed.edits || null; draw.scope = v.key; if (draw.hits) { draw.hits = []; if (has3d) draw.hits.push({kind: 'gl', src: '3d', e: gl3, at: [0, 0], box: boxOf(sc.group), a: 1, scope: v.key}); }
+    draw.begin(s2, p); sc.draw && sc.draw(draw, p, {clock, dt, step: Math.max(0, st.j)}); draw.end();
+    drawBlocks(draw, v, st.i, f); draw.ed = E['*'] && E['*'].edits || null; draw.scope = '*'; draw.begin(s2, p);
     if (v.part && i18n.parts && !sc.divider) {   // which part of the talk this is, in the stage's top-left corner (scene.part, i18n.parts); editing it changes every page
       g.save(); g.globalAlpha = .9; g.fillStyle = '#F2C14E'; g.beginPath(); g.arc(46, 40, 15, 0, 7); g.fill(); g.restore();
       draw.text(String(v.part), 46, 41, {s: 19, w: 800, c: '#0A0E14', a: 'center'});
       draw.text(i18n.parts[v.part - 1], 72, 40, {s: 23, w: 700, c: '#8E9AAE'});
     }
+    draw.end();
     if (fadeT < 1) { g.globalAlpha = 1 - fadeT; g.fillStyle = '#05080D'; g.fillRect(0, 0, W, H); g.globalAlpha = 1; }
     stage.classList.toggle('grab', has3d); for (const b of ['bReset', 'bIn', 'bOut']) $(b).hidden = !has3d;
     // narration / timeline

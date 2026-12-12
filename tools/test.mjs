@@ -1,6 +1,7 @@
-// node tools/test.mjs — checks of the edit document (public/js/doc.js)
+// node tools/test.mjs — checks of the edit document (public/js/doc.js) and of recognising shapes (public/js/shapes.js)
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {dots, flatten, inkDist, matches, signature} from '../public/js/shapes.js';
 import {blockRange, buildView, editText, findEdit, outline, outlineHtml, outlineMd, pageOrder, setL, toDyn} from '../public/js/doc.js';
 
 const A = {title: 'A', steps: ['a0', 'a1', 'a2']}, B = {title: {zh: '乙', en: 'B'}, steps: [{zh: '零', en: 'zero'}], part: 1}, C = {title: 'A', steps: ['c0']}, S = [A, B, C];
@@ -35,4 +36,24 @@ test('plain text: edits applied, covered items left out, links carry the view ke
   const o = outline(content, doc, {lang: 'en', k: 'KEY'}), md = outlineMd(o), html = outlineHtml(o);
   assert.deepEqual(o.scenes[0].steps.map(s => s.rows), [['<b>1'], ['added']]); assert.match(md, /shots\/1\.webp\?k=KEY/); assert.match(md, /content\.md\?k=KEY/); assert.match(md, /ciao/); assert.match(html, /&lt;b&gt;1/); assert.doesNotMatch(html, /<b>1/);
   assert.doesNotMatch(outlineMd(o, {from: 2, to: 2}), /a0/);
+});
+// ---------- shapes ----------
+const I = {a: 1, b: 0, c: 0, d: 1, e: 0, f: 0}, look = (x, y, o = {}) => ({o: 's', c: '#111111', l: 2, x, y, w: 100, h: 50, ...o}), shape = (x, y, o) => ({kind: 'shape', scope: 'A', n: 1, look: look(x, y, o)});
+const film = (n, f) => ({sweep: Array.from({length: n}, (_, i) => ({p: i / (n - 1), H: f(i)})), runs: [[0, n]]});
+test('shapes: geometry of a path, distance to its ink', () => {
+  const q = flatten([{m: {...I, e: 10}, c: [['moveTo', [0, 0]], ['lineTo', [100, 0]], ['lineTo', [100, 50]]]}]); assert.deepEqual(q.box, [10, 0, 110, 50]); assert.deepEqual(q.at, [10, 0]);
+  const c = flatten([{m: I, c: [['arc', [50, 60, 10, 0, 7]]]}]); assert.deepEqual(c.at, [50, 60]); assert.ok(Math.abs(c.box[2] - 60) < .1);
+  const h = {box: q.box, a: 1, ink: [{fill: false, subs: q.subs, dx: 0, dy: 5, pad: 1}]}; assert.equal(inkDist(h, 50, 5), 0); assert.equal(inkDist(h, 50, 30), Infinity); assert.equal(inkDist(h, 50, 10), 4);
+});
+test('shapes: one that stays, one that grows and one that moves are recognised all the way, their neighbours are not', () => {
+  const W = film(60, i => [shape(10, 10), shape(10, 200, {w: 5 + i * 4}), shape(300 + i * 5, 400, {w: 20, h: 20}), shape(10, 90)]);
+  const [A, B, C] = [0, 1, 2].map(k => signature(W.sweep[30].H[k], W.sweep[30].p, W));
+  W.sweep.forEach(f => [A, B, C].forEach((s, k) => f.H.forEach((h, i) => assert.equal(matches(s, h.look, f.p), i === k, `${k} ${i} ${f.p}`))));
+});
+test('shapes: an equal shape at another moment of the page is left alone', () => {
+  const W = film(60, i => i < 25 ? [shape(10, 10)] : i < 35 ? [] : [shape(10, 10)]), s = signature(W.sweep[5].H[0], W.sweep[5].p, W); assert.ok(matches(s, look(10, 10), .1)); assert.ok(!matches(s, look(10, 10), .9));
+});
+test('shapes: many equal dots make one record', () => {
+  const P = Array.from({length: 40}, (_, i) => shape(i * 20, i * 7, {w: 8, h: 8})), W = film(10, () => [...P, shape(5, 500, {w: 8, h: 8})]), s = dots(P, .5, W);
+  assert.ok(P.every(h => matches(s, h.look, .5))); assert.ok(!matches(s, look(5, 500, {w: 8, h: 8}), .5)); assert.equal(dots(P.slice(0, 5), .5, W), null);
 });
