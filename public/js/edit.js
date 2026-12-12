@@ -1,16 +1,17 @@
 // Edits made on the web: loading and saving the edit document (see doc.js), and the "Edit" button.
 // With the Worker the document lives in a Durable Object and saving needs the edit key: open the page once with
 // #edit=<EDIT_KEY>; the key is then kept in this browser (the part after # is never sent to a server by the browser).
+// With VIEWERS_EDIT="1" the link that opens a private site (?k=…) is enough and everyone who has it sees the button.
 // Without the Worker (python -m http.server) edits stay in this browser; "Export" gives doc.json, which a static
 // site picks up when it is placed next to index.html. The editor itself (editor.js) is only loaded when it is opened.
 const ls = {get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); return true; } catch (e) { return false; } }};
 const isLocal = /^(127\.0\.0\.1|localhost|\[::1\])$/.test(location.hostname);
-let server = false, KEY = null;
-const head = () => ({authorization: 'Bearer ' + KEY});
+let server = false, open = false, KEY = null;                                       // open = the Worker lets this visitor edit without an edit key
+const head = () => KEY ? {authorization: 'Bearer ' + KEY} : {};
 
 export async function loadDoc(rev) {
   const el = document.getElementById('sr-doc');                                  // the Worker puts the document into the page
-  if (el && !rev) { server = true; try { return JSON.parse(el.textContent); } catch (e) { return null; } }
+  if (el && !rev) { server = true; open = 'edit' in el.dataset; try { return JSON.parse(el.textContent); } catch (e) { return null; } }
   const r = await fetch('/api/doc', {cache: 'no-store'}).catch(() => null);
   if (r && r.ok && r.headers.get('x-doc')) { server = true; return r.json(); }
   if (isLocal) { const d = ls.get('sr-doc'); if (d) try { return JSON.parse(d); } catch (e) {} }
@@ -45,6 +46,7 @@ export async function initEdit(deck) {
   b.onclick = () => deck.editing ? mod.closeEditor() : start(); deck.onLang(label); label();
   const m = /^#edit(?:=(.+))?$/.exec(location.hash); if (m) history.replaceState(null, '', location.pathname + location.search);
   if (!server) { b.hidden = !isLocal; if (m && isLocal) start(); return; }
+  if (open) { b.hidden = false; if (m) start(); return; }
   KEY = m && m[1] ? decodeURIComponent(m[1]) : ls.get('sr-edit');
   const ok = KEY ? await check(KEY) : false;
   if (ok === false && KEY) { ls.set('sr-edit', null); KEY = null; }

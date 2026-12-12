@@ -19,6 +19,7 @@
 //   EDIT_KEY      secret, ≥ 16 characters. Needed to save edits made on the page (sent as "Authorization: Bearer …").
 //                 Without it the admin key is accepted; with neither, the page is read-only.
 //   VIEW_KEY      optional secret, ≥ 16 characters. The site then answers 404 until it is opened once with ?k=<VIEW_KEY>.
+//   VIEWERS_EDIT  "1" = whoever opens the site with the VIEW_KEY link may also edit; no edit key needed. Screen links never can.
 //   PRIVATE       "1" = stay closed even if the VIEW_KEY secret is missing. COOKIE: name of the view cookie (default srk).
 //
 // The latest state is kept in memory only (it changes ~15×/s; writing it to storage would be wasteful).
@@ -136,10 +137,14 @@ const GONE = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewp
 const json = (o, s = 200, h = {}) => new Response(JSON.stringify(o), {status: s, headers: {"content-type": "application/json", "cache-control": "no-store", ...h}});
 
 // Optional view gate: with VIEW_KEY set, pages and files answer 404 until the site is opened once with ?k=<VIEW_KEY>;
-// that sets an HttpOnly cookie for later requests. Screen links keep their own token check and get the cookie too.
+// that sets an HttpOnly cookie for later requests. Screen links keep their own token check and get a view-only cookie.
 const cookieOf = (req, name) => { const m = (req.headers.get("cookie") || "").match(new RegExp("(?:^|;\\s*)" + name + "=([^;]+)")); return m ? m[1] : null; };
 const cookieName = env => /^[a-z]{1,20}$/.test(env.COOKIE || "") ? env.COOKIE : "srk";
-const viewCookie = env => `${cookieName(env)}=${env.VIEW_KEY}; Path=/; Max-Age=2592000; HttpOnly; Secure; SameSite=Lax`;
+const setCookie = (name, v) => `${name}=${v}; Path=/; Max-Age=2592000; HttpOnly; Secure; SameSite=Lax`;
+const viewCookie = env => setCookie(cookieName(env), env.VIEW_KEY);
+// screens get a cookie of their own: enough to load the files, but it does not reveal the view key and never allows editing
+const screenPass = async env => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("screen:" + env.VIEW_KEY)))].map(v => v.toString(16).padStart(2, "0")).join("");
+const screenCookie = async env => setCookie(cookieName(env) + "s", await screenPass(env));
 const NOPE = () => new Response("Not found", {status: 404, headers: {"content-type": "text/plain", "cache-control": "no-store", "x-robots-tag": "noindex"}});
 
 // The deck as text, so that search tools and AI assistants can read the link without running the page's JavaScript.
@@ -163,7 +168,9 @@ export default {
   async fetch(req, env) {
     const u = new URL(req.url), room = code => env.ROOM.get(env.ROOM.idFromName(code.toUpperCase()));
     const hasKey = typeof env.VIEW_KEY === "string" && env.VIEW_KEY.length >= 16, gated = hasKey || env.PRIVATE === "1";
-    const viaQuery = hasKey && same(u.searchParams.get("k"), env.VIEW_KEY), viewer = !gated || viaQuery || (hasKey && same(cookieOf(req, cookieName(env)), env.VIEW_KEY));
+    const viaQuery = hasKey && same(u.searchParams.get("k"), env.VIEW_KEY), holder = viaQuery || (hasKey && same(cookieOf(req, cookieName(env)), env.VIEW_KEY));
+    const onScreen = cookieOf(req, cookieName(env) + "s"), viewer = !gated || holder || (hasKey && !!onScreen && same(onScreen, await screenPass(env)));
+    const editor = isEditor(env, req) || (env.VIEWERS_EDIT === "1" && holder);
     const ws = u.pathname.match(/^\/ws\/([A-Za-z0-9]{4,16})$/);
     if (ws) {                                                      // these headers can only be set here
       const h = new Headers(req.headers); h.delete("x-admin"); h.delete("x-may-create");
@@ -175,12 +182,12 @@ export default {
     if (u.pathname === "/api/config") return json({public: env.PUBLIC_ROOMS === "1", maxHours: Number(env.MAX_HOURS) || 744, screenHosts: screenHosts(env)});
     if (u.pathname === "/api/admin") return new Response(null, {status: isAdmin(env, u.searchParams.get("key")) ? 204 : 403, headers: {"cache-control": "no-store"}});
     if (u.pathname === "/api/check") { const s = parseS(u.searchParams.get("s")); return s ? room(s.room).fetch(new Request("https://do/check?tok=" + s.tok)) : new Response(null, {status: 410}); }
-    if (u.pathname === "/api/edit") return new Response(null, {status: isEditor(env, req) ? 204 : 403, headers: {"cache-control": "no-store"}});
+    if (u.pathname === "/api/edit") return new Response(null, {status: editor ? 204 : 403, headers: {"cache-control": "no-store"}});
     const api = /^\/api(\/doc|\/history|\/asset(?:\/[0-9a-f]{24})?)$/.exec(u.pathname);
     if (api) {                                                     // reading follows the view gate; saving and old versions need the edit key
       const p = api[1], m = req.method, call = p === "/asset" ? "POST" : p === "/doc" && m === "PUT" ? "PUT" : "GET";
       if (!viewer) return NOPE(); if (!store(env)) return fail(404, "no document store"); if (m !== call) return fail(405, "method not allowed");
-      if ((m !== "GET" || p === "/history" || u.searchParams.has("rev")) && !isEditor(env, req)) return fail(403, "forbidden");
+      if ((m !== "GET" || p === "/history" || u.searchParams.has("rev")) && !editor) return fail(403, "forbidden");
       if (p === "/doc" && m === "GET" && !u.searchParams.has("rev")) return json(await getDoc(env, u), 200, {"x-doc": "1"});
       return store(env).fetch(new Request("https://do" + p + u.search, m === "GET" ? {} : {method: m, headers: {"content-type": req.headers.get("content-type") || ""}, body: await req.arrayBuffer()}));
     }
@@ -189,9 +196,9 @@ export default {
     const front = async text => {                                  // the deck page: edit document and plain text go into the HTML
       const res = await env.ASSETS.fetch(new Request(new URL("/", u))); let html = await res.text(); const d = await getDoc(env, u), t = text ? await textOf(req, env, u, d, false, viaQuery ? env.VIEW_KEY : null).catch(() => null) : null;
       const put = (mark, s) => { html = html.replace(mark, () => s); };
-      put("<!--sr:head-->", `<script type="application/json" id="sr-doc">${JSON.stringify(d).replace(/</g, "\\u003c")}</script>` + (t ? `\n<link rel="alternate" type="text/markdown" href="${t.md}">` : ""));
+      put("<!--sr:head-->", `<script type="application/json" id="sr-doc"${text && editor ? " data-edit" : ""}>${JSON.stringify(d).replace(/</g, "\\u003c")}</script>` + (t ? `\n<link rel="alternate" type="text/markdown" href="${t.md}">` : ""));
       if (t) put("<!--sr:text-->", t.body);
-      const h = new Headers({"content-type": "text/html; charset=utf-8", ...extra}); if (viaQuery || (!text && hasKey)) h.append("set-cookie", viewCookie(env));
+      const h = new Headers({"content-type": "text/html; charset=utf-8", ...extra}); if (!text && hasKey) h.append("set-cookie", await screenCookie(env)); else if (viaQuery) h.append("set-cookie", viewCookie(env));
       return new Response(req.method === "HEAD" ? null : html, {status: res.status, headers: h});
     };
     const isFront = u.pathname === "/" || u.pathname === "/index.html";
@@ -202,7 +209,7 @@ export default {
       if (isFront) return front(false);                            // stage only: no narration in the page
       const res = await env.ASSETS.fetch(req), h = new Headers(res.headers);
       h.set("cache-control", "no-store"); h.set("x-robots-tag", "noindex"); h.set("referrer-policy", "no-referrer");
-      if (hasKey) h.append("set-cookie", viewCookie(env));
+      if (hasKey) h.append("set-cookie", await screenCookie(env));
       return new Response(res.body, {status: res.status, headers: h});
     }
     if (!viewer) return NOPE();

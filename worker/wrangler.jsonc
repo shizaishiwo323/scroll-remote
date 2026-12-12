@@ -15,6 +15,7 @@
     "MAX_HOURS": "24",     // longest lifetime of a screen link
     "SCREEN_HOSTS": ""     // optional, e.g. "k3f9x2.example.com,q8m1z7.example.com"
   },
+  // private site whose ?k= link also allows editing: set the VIEW_KEY secret and add "VIEWERS_EDIT": "1" to vars
   // "routes": [ { "pattern": "slides.example.com", "custom_domain": true } ],
   "workers_dev": true
 }

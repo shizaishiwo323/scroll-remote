@@ -52,6 +52,8 @@ npx wrangler secret put EDIT_KEY          # random, ≥ 16 characters; without i
 
 Open `https://your-domain/#edit=<EDIT_KEY>` once. The key is kept in that browser, which from then on shows an "Edit" button (browsers never send the part after `#` to the server). Opening just `#edit` asks for the key. Editing needs a window of desktop width.
 
+To do without a second key, give the site a `VIEW_KEY` ([below](#only-for-people-with-the-link)) and set the variable `VIEWERS_EDIT` to `"1"` in `wrangler.jsonc`: everyone who opens the `?k=` link then sees the "Edit" button. The link is now the right to edit, so share it only with people you trust; give an audience the expiring screen link, which can only watch.
+
 | To | Do |
 |---|---|
 | Change a text or formula on the stage | Select it, double-click, edit in the panel next to it; the stage follows as you type; Enter confirms |
