@@ -195,7 +195,7 @@ export async function openEditor(deck, api, onToggle) {
       }
       shift(drag.G, dx, dy); return;
     }
-    const h = tool ? null : pickAt(p); hov.hidden = !h; if (h) place(hov, h.box); layer.classList.toggle('over', !!h || (!tool && onSel(p)));
+    const h = tool ? null : pickAt(p); if (h) place(hov, h.box); else show(hov, true); layer.classList.toggle('over', !!h || (!tool && onSel(p)));
   };
   layer.onpointerdown = e => {
     e.stopPropagation(); if (e.button) return; e.preventDefault(); if (document.activeElement && document.activeElement !== body) document.activeElement.blur();
@@ -222,29 +222,40 @@ export async function openEditor(deck, api, onToggle) {
   };
   layer.onpointerleave = () => { if (!drag) hov.hidden = true; };
   layer.ondblclick = e => { e.stopPropagation(); const i = pop.querySelector('textarea'); if (i) { i.focus(); i.select(); } };
-  const place = (d, b) => { d.hidden = false; d.style.left = b[0] / 19.2 + '%'; d.style.top = b[1] / 10.8 + '%'; d.style.width = (b[2] - b[0]) / 19.2 + '%'; d.style.height = (b[3] - b[1]) / 10.8 + '%'; };
+  const show = (d, v) => { if (d.hidden !== v) d.hidden = v; };                   // an attribute set again with the same value costs a style recalculation too
+  const place = (d, b) => { const k = b.join(); if (d.placed !== k) { d.placed = k; d.style.left = b[0] / 19.2 + '%'; d.style.top = b[1] / 10.8 + '%'; d.style.width = (b[2] - b[0]) / 19.2 + '%'; d.style.height = (b[3] - b[1]) / 10.8 + '%'; } show(d, false); };
 
-  // follows the selected item every frame
-  let popOf = null;
+  // follows the selected item every frame. The layout is read only while something is selected, and before anything is written
+  // in the frame: a read after a write makes the browser lay the page out at once, every frame.
+  let popOf = null, popAt = null;   // popOf = the selection the panel was placed for; popAt = the item, the stage and the items around it, as they were then
   const onFrame = () => {
     if (S.some(s => s.key !== '*' && cur().v.key !== s.key)) select(null);
     const now = parts().map(find).filter(h => h && h.a > .05), h = now.length ? {box: union(now)} : null, vis = !!h, one = sel && (sel.block || (sel.kind === 'text' && !sel.mate && now[0] && now[0].flat)), framing = !!drag && drag.mode === 'frame' && !!drag.q;
     let L = framing ? [...(drag.add ? now : []), ...framed(rect(drag.p, drag.q))] : one ? [] : [...new Set(now)]; if (L.length > 150) L = [{box: union(L)}];        // while framing: what will be selected
-    while (marks.children.length < L.length) marks.append(el('div', {class: 'edbox'})); [...marks.children].forEach((d, i) => { if (L[i]) place(d, L[i].box); else d.hidden = true; });
-    box.hidden = !vis || !one; pop.hidden = !vis || framing; if (!vis || framing) return;
+    let best = null;
+    if (vis && !framing && !drag) {                                             // reads
+      const others = draw.hits.filter(o => !solid(o) && o.a > .25), r = stage.getBoundingClientRect(), typing = pop.contains(document.activeElement);
+      const at = h.box.join() + r.top + r.left + r.width + others.map(o => o.box.join()).join();
+      if (!popOf || popOf !== S || popAt !== at || typing) {                     // another selection, or the item, the stage or the items around it moved
+        if (pop.hidden) pop.hidden = false;                                     // shown in this very frame: from here on its size is known
+        const px = b => [r.left + b[0] / 1920 * r.width, r.top + b[1] / 1080 * r.height, r.left + b[2] / 1920 * r.width, r.top + b[3] / 1080 * r.height];
+        const b = px(h.box), w = pop.offsetWidth, q = pop.offsetHeight, g = 12, in1 = (v, a, z) => Math.max(a, Math.min(z, v)), over = (a, c) => Math.max(0, Math.min(a[2], c[2]) - Math.max(a[0], c[0])) * Math.max(0, Math.min(a[3], c[3]) - Math.max(a[1], c[1]));
+        const pr = pop.getBoundingClientRect(); if (!typing || !popOf || popOf !== S || over([pr.left, pr.top, pr.right, pr.bottom], b)) {   // while typing in it the panel stays where it is, unless it covers the item
+          best = [[b[0], b[3] + g], [b[2] + g, b[1]], [b[0], b[1] - q - g], [b[0] - w - g, b[1]], [r.left - w - g, b[1]], [b[0], r.bottom + g]].map(([x, y]) => { x = in1(x, 8, innerWidth - w - 8); y = in1(y, 8, innerHeight - q - 8); const a = [x, y, x + w, y + q]; return {x, y, cost: over(a, b) * 20 + others.reduce((n, o) => n + over(a, px(o.box)), 0)}; }).sort((a, c) => a.cost - c.cost)[0];   // the side that covers the least of the other items
+          popOf = S; popAt = at;
+        }
+      }
+    }
+    while (marks.children.length < L.length) marks.append(el('div', {class: 'edbox'})); [...marks.children].forEach((d, i) => { if (L[i]) place(d, L[i].box); else show(d, true); });   // writes
+    show(box, !vis || !one); show(pop, !vis || framing);
     if (one) place(box, h.box); box.classList.toggle('size', !!one);
-    const typing = pop.contains(document.activeElement); if (drag) return;         // keep the panel still while typing in it
-    const r = stage.getBoundingClientRect(), px = b => [r.left + b[0] / 1920 * r.width, r.top + b[1] / 1080 * r.height, r.left + b[2] / 1920 * r.width, r.top + b[3] / 1080 * r.height];
-    const b = px(h.box), w = pop.offsetWidth, q = pop.offsetHeight, g = 12, in1 = (v, a, z) => Math.max(a, Math.min(z, v)), over = (a, c) => Math.max(0, Math.min(a[2], c[2]) - Math.max(a[0], c[0])) * Math.max(0, Math.min(a[3], c[3]) - Math.max(a[1], c[1]));
-    const pr = pop.getBoundingClientRect(); if (typing && popOf === S && !over([pr.left, pr.top, pr.right, pr.bottom], b)) return;
-    const others = draw.hits.filter(o => !solid(o) && o.a > .25).map(o => px(o.box));                          // the side that covers the least of the other items
-    const best = [[b[0], b[3] + g], [b[2] + g, b[1]], [b[0], b[1] - q - g], [b[0] - w - g, b[1]], [r.left - w - g, b[1]], [b[0], r.bottom + g]].map(([x, y]) => { x = in1(x, 8, innerWidth - w - 8); y = in1(y, 8, innerHeight - q - 8); const a = [x, y, x + w, y + q]; return {x, y, cost: over(a, b) * 20 + others.reduce((n, o) => n + over(a, o), 0)}; }).sort((a, c) => a.cost - c.cost)[0];
-    popOf = S; pop.style.left = best.x + 'px'; pop.style.top = best.y + 'px';
+    if (best) { pop.style.left = best.x + 'px'; pop.style.top = best.y + 'px'; }
   };
   deck.onFrames.push(onFrame);
 
   // the panel next to the selected item
   function buildPop() {
+    popOf = null;                                                                                 // built again: placed again, its size may be another
     pop.textContent = ''; if (!S.length) { pop.hidden = true; return; }
     const reset = () => { commit(() => { for (const s of parts()) { const r = !s.block && editOf(s), L = r && list(s.key, 'edits'); if (r) L.splice(L.indexOf(r), 1); } }, {dom: false}); select(null); };
     const simple = !sel || (!sel.block && solid(sel)); pop.classList.toggle('slim', simple);
@@ -381,7 +392,7 @@ export async function openEditor(deck, api, onToggle) {
       (e.add || []).forEach(s => out.push({key, at, k: x.k.add, s: cut(s.text), del: true, undo: drop(e.add, s)}));
       const E = e.edits || [], looks = [], batch = new Map();
       if (E.length && v && !v.custom) for (const f of sweepOf(key).sweep) for (const q of f.H) if (q.kind === 'shape') looks.push([q.look, f.p]); else { seen.add(q.kind + q.src); seen.add(q.kind + norm(q.src)); }
-      const gone = s => key !== '*' && !!v && (s.kind === 'gl' ? !v.sc.group : s.kind === 'shape' ? !looks.some(([f, p]) => matches(s.s, f, p)) : !seen.has(s.kind + (s.dyn ? norm(s.src) : s.src)));
+      const gone = s => key !== '*' && !!v && (s.kind === 'gl' ? !(v.sc.setup && v.sc.cam) : s.kind === 'shape' ? !looks.some(([f, p]) => matches(s.s, f, p)) : !seen.has(s.kind + (s.dyn ? norm(s.src) : s.src)));
       E.forEach(s => { const id = (s.n || s.id) + !!s.hide; batch.has(id) ? batch.get(id).push(s) : batch.set(id, [s]); });
       for (const L of batch.values()) {
         const s = L[0], words = L.filter(q => !solid(q)).map(q => deck.T(q.hide || q.text == null ? q.src : q.text)).join(' · ');

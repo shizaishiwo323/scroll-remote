@@ -44,6 +44,7 @@ export function createDeck({scenes, i18n, doc}) {
   // ---------- pages and steps: scenes.js + the edits made on the web (doc.js) ----------
   // VIEW = the pages shown, STEPS = all their narration steps. Both arrays keep their identity across rebuilds.
   const VIEW = [], STEPS = [], firstOf = [], stepsEl = $('steps'); let stepEls = [];
+  let stepTops = [], stepHs = [], layoutDirty = true;      // cached step tops (document y) and heights, refreshed by measureLayout()
   function plan() {
     VIEW.splice(0, VIEW.length, ...buildView(scenes, doc)); STEPS.length = firstOf.length = 0;
     VIEW.forEach((v, vi) => { firstOf.push(STEPS.length); v.steps.forEach((s, i) => STEPS.push({...s, scene: vi, i})); });
@@ -60,6 +61,7 @@ export function createDeck({scenes, i18n, doc}) {
       stepsEl.appendChild(a);
     });
     stepEls = [...stepsEl.children];
+    layoutDirty = true;
   }
   buildSteps();
 
@@ -73,7 +75,20 @@ export function createDeck({scenes, i18n, doc}) {
   S3.add(new THREE.HemisphereLight(0xcfe3ff, 0x0b0e16, .55));
   const key = new THREE.DirectionalLight(0xffffff, 2.2); key.position.set(2, 3, 2.5); S3.add(key);
   const ctx3 = {THREE, scene: S3, renderer: R3, camera: cam};
-  scenes.forEach(sc => { if (sc.setup) { sc.group = new THREE.Group(); sc.group.visible = false; S3.add(sc.group); sc.setup(sc.group, ctx3); } });
+  // A scene's model is built by its setup() the first time one of its pages is shown or thumbnailed, not at load (where the
+  // pages that are never reached, or deleted on the web, would be built too). A model that nothing has shown or thumbnailed
+  // for IDLE ms is taken apart and what it had allocated on the GPU is disposed; a page deleted on the web loses its model at
+  // once. So setup() can run again for a scene later on: update() has to set the model from p and the clock, not from having run before.
+  const IDLE = 30e3, live = [];                                  // live = the scenes whose model exists, the one used last first
+  const drop = s => {
+    s.group.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); [].concat(o.material || []).forEach(m => { for (const k in m) if (m[k] && m[k].isTexture) m[k].dispose(); m.dispose(); }); });
+    S3.remove(s.group); s.group = null; live.splice(live.indexOf(s), 1);
+  };
+  function model(sc) {
+    const i = live.indexOf(sc); if (i > 0) live.unshift(live.splice(i, 1)[0]);
+    if (i < 0) { sc.group = new THREE.Group(); sc.group.visible = false; S3.add(sc.group); live.unshift(sc); sc.setup(sc.group, ctx3); }
+    sc.used = performance.now();
+  }
 
   // ---------- 2D overlay helpers (1920×1080 units) ----------
   // Every text / formula / picture goes through these functions, which is where edits are applied; shapes drawn straight
@@ -203,14 +218,24 @@ export function createDeck({scenes, i18n, doc}) {
   }
 
   // ---------- scroll ↔ (k, f) ----------
-  const isPhone = () => innerWidth <= 860;
-  const mid = () => innerHeight * (isPhone() ? .62 : .5);
-  function posFromScroll() {
-    const m = mid();
-    for (let k = 0; k < stepEls.length; k++) { const r = stepEls[k].getBoundingClientRect(); if (m < r.bottom || k === stepEls.length - 1) return m < r.top && k === 0 ? {k: 0, f: 0} : {k, f: clamp((m - r.top) / r.height)}; }
-    return {k: 0, f: 0};
+  let phone = innerWidth <= 860, midPx = innerHeight * (phone ? .62 : .5);   // viewport metrics (init here, refreshed by resize()) — never read per frame
+  const isPhone = () => phone;
+  const mid = () => midPx;
+  function measureLayout() {
+    const n = stepEls.length, tops = new Array(n), hs = new Array(n), y = scrollY;
+    for (let k = 0; k < n; k++) { const r = stepEls[k].getBoundingClientRect(); tops[k] = r.top + y; hs[k] = r.height; }
+    stepTops = tops; stepHs = hs; layoutDirty = false;
   }
-  const stepTop = (k, f = .02) => { const r = stepEls[k].getBoundingClientRect(); return scrollY + r.top + r.height * f - mid(); };
+  function posFromScroll() {
+    if (layoutDirty) measureLayout();
+    const n = stepTops.length; if (!n) return {k: 0, f: 0};
+    const m = scrollY + mid();
+    if (m < stepTops[0]) return {k: 0, f: 0};
+    let lo = 0, hi = n - 1;
+    while (lo < hi) { const md = (lo + hi) >> 1; if (m < stepTops[md] + stepHs[md]) hi = md; else lo = md + 1; }
+    return {k: lo, f: clamp((m - stepTops[lo]) / stepHs[lo])};
+  }
+  const stepTop = (k, f = .02) => { if (layoutDirty) measureLayout(); return stepTops[k] + stepHs[k] * f - mid(); };
   const scrollToPos = (k, f, smooth) => scrollTo({top: stepTop(k, f), behavior: smooth ? 'smooth' : 'instant'});
 
   // ---------- state ----------
@@ -221,15 +246,17 @@ export function createDeck({scenes, i18n, doc}) {
   // show another edit document, staying on the same step. {dom: false} = only texts changed and the caller updates them itself.
   deck.setDoc = (next, {dom = true} = {}) => {
     const pos = MODE === 'normal' ? posFromScroll() : null, st = pos && STEPS[pos.k], uid = st && st.uid, key = st && VIEW[st.scene].key, top = scrollY < 40;
-    doc = next; plan(); if (!dom) { for (const cb of deck.onPages) cb(); return; }
+    doc = next; plan(); for (let i = live.length - 1; i >= 0; i--) if (!VIEW.some(v => v.sc === live[i])) drop(live[i]);   // a page that is not shown any more does not need its model
+    if (!dom) { for (const cb of deck.onPages) cb(); layoutDirty = true; return; }
     buildSteps(); buildBar(); applyLang();
     if (pos && !top) {
       let k = STEPS.findIndex(s => s.uid === uid && VIEW[s.scene].key === key); if (k < 0) k = STEPS.findIndex(s => VIEW[s.scene].key === key); if (k < 0) k = Math.min(pos.k, STEPS.length - 1);
       snap = true; scrollToPos(k, pos.f);
     }
+    layoutDirty = true;
   };
   // run fn, which changes the layout, and stay on the same place of the same step
-  deck.keepPos = fn => { const {k, f} = posFromScroll(), top = scrollY < 40; fn(); if (!top) { snap = true; scrollToPos(k, f); } };
+  deck.keepPos = fn => { const {k, f} = posFromScroll(), top = scrollY < 40; fn(); layoutDirty = true; if (!top) { snap = true; scrollToPos(k, f); } };
   // what page `vi` draws in the course of time, without showing it (the editor tells by it what moves and what stays):
   // {sweep: [{p, H: hits}], runs: [[from, to), …]} — first through the whole page, then 12 s of clock in each step that moves with it
   let dummy = null;
@@ -290,13 +317,15 @@ export function createDeck({scenes, i18n, doc}) {
     prevK = -1;
     deck.onBuild && deck.onBuild(); for (const cb of deck.onPages) cb();
     deck.typeset(stepsEl);
+    layoutDirty = true;
   }
   deck.typeset = el => { const MJ = window.MathJax; if (MJ && MJ.startup && MJ.startup.promise) MJ.startup.promise.then(() => MJ.typesetPromise([el])).catch(() => {}); };   // \\( … \\) in the narration
 
   // ---------- timeline ----------
   // The whole bar is one slider: press anywhere (segments included) and drag to scrub; a tap lands where it was pressed.
   // A bubble above the pointer names the page and scene; arrow keys step one page when the bar has focus.
-  const bar = $('bar'), head = $('head'), tip = document.createElement('div'); let segEls = [];
+  const bar = $('bar'), head = $('head'), hudBtns = ['bReset', 'bIn', 'bOut'].map($), tip = document.createElement('div'); let segEls = [];
+  let barW = 0, headX = -1, hudHidden = null;             // cached bar width; last values written, so the frame loop only writes on change
   tip.className = 'bartip'; tip.setAttribute('aria-hidden', 'true');
   bar.appendChild(tip);
   function buildBar() {
@@ -307,9 +336,11 @@ export function createDeck({scenes, i18n, doc}) {
   buildBar();
   const barAt = x => { const r = bar.getBoundingClientRect(), G = clamp((x - r.left) / r.width) * STEPS.length; return {r, G, k: Math.min(STEPS.length - 1, Math.floor(G))}; };
   const scrubAt = x => { const {G, k} = barAt(x); snap = true; scrollToPos(k, G - k); };
+  let tipText = '', tipW = 0;
   const showTip = x => {
-    const {r, k} = barAt(x); tip.textContent = `${k + 1} / ${STEPS.length} · ${T(VIEW[STEPS[k].scene].title)}`;
-    const w = tip.offsetWidth; tip.style.left = `${clamp((x - r.left - w / 2) / Math.max(1, r.width - w)) * Math.max(0, r.width - w)}px`; tip.classList.add('on');
+    const {r, k} = barAt(x), text = `${k + 1} / ${STEPS.length} · ${T(VIEW[STEPS[k].scene].title)}`;
+    if (text !== tipText) { tipText = text; tip.textContent = text; tipW = tip.offsetWidth; }   // read once per step, after its text changed — not after every pointer move
+    tip.style.transform = `translateX(${clamp((x - r.left - tipW / 2) / Math.max(1, r.width - tipW)) * Math.max(0, r.width - tipW)}px)`; if (!tip.classList.contains('on')) tip.classList.add('on');   // a transform, not `left`: that would make the next frame lay the page out
   };
   let barDrag = false;
   const endDrag = () => { barDrag = false; bar.classList.remove('drag'); tip.classList.remove('on'); };
@@ -383,7 +414,7 @@ export function createDeck({scenes, i18n, doc}) {
   const progress = (st, f) => st.add ? clamp((st.j + 1) / st.n - 1e-4) : clamp((st.j + f) / st.n);       // a step added on the web holds the stage where the step before it ended
   function show3d(v, p, dt, u) {
     const sc = v.sc, gl3 = (v.ed.edits || []).find(e => e.kind === 'gl'), gone = !!(gl3 && gl3.hide);      // the 3D model can be removed or moved on the web too
-    scenes.forEach(s => s.group && (s.group.visible = s === sc && !gone));
+    for (const s of live) s.group.visible = s === sc && !gone;
     sc.update && sc.update(p, {clock, dt, U: u, THREE});
     const c = sc.cam(p), az = c.az + u.az, el = clamp(c.el + u.el, -1.35, 1.35), d = c.d * u.zoom, tg = new THREE.Vector3(...(c.target || [0, 0, 0]));
     cam.position.set(tg.x + Math.sin(az) * Math.cos(el) * d, tg.y + Math.sin(el) * d, tg.z + Math.cos(az) * Math.cos(el) * d); cam.lookAt(tg);
@@ -411,14 +442,20 @@ export function createDeck({scenes, i18n, doc}) {
     mini = mini || makeDraw(document.createElement('canvas').getContext('2d'));
     const g = mini.g, c = g.canvas, i = v.steps.length - 1, st = {...v.steps[i], i}, f = .97, p = progress(st, f); c.width = w * 2; c.height = Math.round(w * 2 * H / W);      // twice the size, then scaled down: thin lines stay visible
     g.imageSmoothingQuality = 'high'; g.fillStyle = BG; g.fillRect(0, 0, c.width, c.height);
-    try { if (v.sc.group && v.sc.cam) { show3d(v, p, 0, {az: 0, el: 0, zoom: 1}); rawDraw.call(g, gl, 0, 0, c.width, c.height); } const s = c.width / W; g.setTransform(s, 0, 0, s, 0, 0); show2d(mini, v, st, f, p, s, 0); } catch (e) { console.error('thumbnail', key, e); }
-    canvas.width = w; canvas.height = c.height / 2; const x = canvas.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(c, 0, 0, canvas.width, canvas.height);
+    try { if (v.sc.setup && v.sc.cam) { model(v.sc); show3d(v, p, 0, {az: 0, el: 0, zoom: 1}); rawDraw.call(g, gl, 0, 0, c.width, c.height); } const s = c.width / W; g.setTransform(s, 0, 0, s, 0, 0); show2d(mini, v, st, f, p, s, 0); } catch (e) { console.error('thumbnail', key, e); }
+    if (canvas.width !== w || canvas.height !== c.height / 2) { canvas.width = w; canvas.height = c.height / 2; }   // only at another size: a size attribute set again with the same value costs a style recalculation
+    const x = canvas.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(c, 0, 0, canvas.width, canvas.height);
   }
 
   // ---------- render loop ----------
   let cssW = 0, dpr = 1;
-  function resize() { const r = stage.getBoundingClientRect(); cssW = r.width; dpr = Math.min(devicePixelRatio || 1, 2); R3.setPixelRatio(dpr); R3.setSize(r.width, r.height, false); ov.width = Math.round(r.width * dpr); ov.height = Math.round(r.height * dpr); }
-  new ResizeObserver(resize).observe(stage); resize();
+  function resize() { const r = stage.getBoundingClientRect(); cssW = r.width; dpr = Math.min(devicePixelRatio || 1, 2); R3.setPixelRatio(dpr); R3.setSize(r.width, r.height, false); ov.width = Math.round(r.width * dpr); ov.height = Math.round(r.height * dpr); layoutDirty = true; phone = innerWidth <= 860; midPx = innerHeight * (phone ? .62 : .5); }
+  new ResizeObserver(resize).observe(stage);
+  addEventListener('resize', resize);                            // the viewport can change while the stage stays as it is
+  new ResizeObserver(() => { layoutDirty = true; }).observe($('story'));   // a step, the intro or the end got another height: the cached tops are stale
+  const barSize = () => { barW = bar.getBoundingClientRect().width; headX = -1; };
+  new ResizeObserver(barSize).observe(bar); barSize();          // as wide as its column, which can change while the stage does not
+  resize();
   let Gcur = 0, snap = true, prevK = -1, lastScene = null, last = performance.now(), clock = 0, fadeT = 1;
   const boxOf = o => {                              // where a 3D object is on the stage
     const b = new THREE.Box3().setFromObject(o), q = [1e9, 1e9, -1e9, -1e9]; if (b.isEmpty()) return [0, 0, 0, 0];
@@ -426,6 +463,7 @@ export function createDeck({scenes, i18n, doc}) {
     return [Math.max(4, q[0]), Math.max(4, q[1]), Math.min(W - 4, q[2]), Math.min(H - 4, q[3])];
   };
   function frame(now) {
+    while (live.length && now - live[live.length - 1].used > IDLE) drop(live[live.length - 1]);   // models that were not needed for a while
     const dt = Math.min(.1, (now - last) / 1000); last = now; clock += dt; if (minis.size) paintMini();
     // target position: scroll (presenter) · remote state (screen following a phone) · local auto-play (screen with a clicker)
     let pos;
@@ -441,15 +479,18 @@ export function createDeck({scenes, i18n, doc}) {
     fadeT = Math.min(1, fadeT + dt / .35);
     // 3D
     let gl3 = null; has3d = false;
-    if (sc.group && sc.cam) {
-      const r = show3d(v, p, dt, U); gl3 = r.gl3; has3d = r.has;
+    if (sc.setup && sc.cam) {                                                     // has a 3D model: built now if it is not there
+      model(sc); const r = show3d(v, p, dt, U); gl3 = r.gl3; has3d = r.has;
     } else { R3.setClearColor('#05080D'); R3.clear(); }
     // 2D overlay
     const s2 = ov.width / W; g.setTransform(s2, 0, 0, s2, 0, 0); g.clearRect(0, 0, W, H);
     if (draw.hits) { draw.hits = []; if (has3d) draw.hits.push({kind: 'gl', src: '3d', e: gl3, at: [0, 0], box: boxOf(sc.group), a: 1, scope: v.key}); }
     show2d(draw, v, st, f, p, s2, dt);
     if (fadeT < 1) { g.globalAlpha = 1 - fadeT; g.fillStyle = '#05080D'; g.fillRect(0, 0, W, H); g.globalAlpha = 1; }
-    stage.classList.toggle('grab', has3d); for (const b of ['bReset', 'bIn', 'bOut']) $(b).hidden = !has3d;
+    deck.cur = {k, st, v, p, f};
+    deck.onFrame && deck.onFrame(); for (const cb of [...deck.onFrames]) cb();   // before the writes of this frame, so that whatever they read from the layout does not force a layout
+    stage.classList.toggle('grab', has3d);
+    if (has3d !== hudHidden) { hudHidden = has3d; for (const b of hudBtns) b.hidden = !has3d; }
     // narration / timeline
     if (pos.k !== prevK) {
       prevK = pos.k; stepEls.forEach((el, i) => el.classList.toggle('on', i === pos.k));
@@ -458,9 +499,7 @@ export function createDeck({scenes, i18n, doc}) {
       segEls.forEach((b, i) => { b.classList.toggle('cur', i === c.scene); b.classList.toggle('done', i < c.scene); });
       bar.setAttribute('aria-valuenow', pos.k + 1); bar.setAttribute('aria-valuetext', `${cnt} ${t}`);
     }
-    head.style.left = `${clamp(Gcur / STEPS.length) * bar.getBoundingClientRect().width}px`;
-    deck.cur = {k, st, v, p, f};
-    deck.onFrame && deck.onFrame(); for (const cb of [...deck.onFrames]) cb();
+    if (barW > 0) { const x = clamp(Gcur / STEPS.length) * barW; if (x !== headX) { headX = x; head.style.left = `${x}px`; } }   // barW = 0 when the timeline is hidden (screen mode)
     requestAnimationFrame(frame);
   }
   applyLang();
@@ -469,6 +508,7 @@ export function createDeck({scenes, i18n, doc}) {
   const h = /^#ch(\d+)$/.exec(location.hash);
   if (h && firstOf[+h[1] - 1] >= 0) { if (MODE === 'screen') deck.local = {k: firstOf[+h[1] - 1], t0: performance.now()}; else requestAnimationFrame(() => { snap = true; scrollToPos(firstOf[+h[1] - 1], .5); }); }
   $('loading').style.opacity = 0; setTimeout(() => $('loading').hidden = true, 500);
+  measureLayout();
   requestAnimationFrame(frame);
   return deck;
 }

@@ -1,6 +1,7 @@
 // Demo scenes. A scene = { title, steps[], setup(group, ctx)?, update(p, env)?, cam(p)?, draw(d, p, env)? }
 //   p ∈ [0,1] is how far the presenter has scrolled through this scene.
 //   setup/update/cam are for the 3D part (three.js); draw paints the 2D overlay in 1920×1080 units.
+//   setup() runs when the scene is first shown, and again later if its model was disposed after 30 s without being shown (docs/GUIDE.md).
 import {clamp, lerp, ease, ramp, W, H} from './engine.js';
 
 const gold = '#F2C14E', blue = '#7CC4FF', green = '#7EE0A1', coral = '#FF8A7A', dim = '#8E9AAE';

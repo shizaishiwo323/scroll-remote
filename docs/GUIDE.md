@@ -43,6 +43,8 @@ const myScene = {
 
 A scene without `setup` / `cam` is pure 2D (curves, diagrams). Use `ramp(p, a, b)` and `ease()` to map a stretch of progress to an animation.
 
+`setup` does not run when the page loads but the first time one of the scene's pages is shown or thumbnailed. A model that was neither shown nor thumbnailed for 30 seconds is disposed (geometries, materials, textures), and the model of a page deleted on the web goes at once. A model that is needed again is built by a second call of `setup`, so `update` should set the model from `p` and `clock` alone, and what it needs from `setup` belongs on `this` (the scene) or in the group, as in the demo scenes.
+
 ## Editing on the page
 
 ```bash

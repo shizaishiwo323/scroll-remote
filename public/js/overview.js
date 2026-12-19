@@ -71,7 +71,7 @@ export function initOverview(deck) {
   }
 
   // ---------- mouse: click, drag ----------
-  let drag = null;
+  let drag = null, lineAt = '';                                                              // lineAt = where the insertion line was last drawn
   function click(key, e) {
     const mod = e.ctrlKey || e.metaKey;
     if (!tools() || !(e.shiftKey || mod)) { if (tools()) only(key); go(key); mark(); return; }
@@ -83,9 +83,10 @@ export function initOverview(deck) {
     const {x, y} = drag, R = items.map(i => i.el.getBoundingClientRect()), off = r => Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
     let i = 0; R.forEach((r, j) => { if (off(r) < off(R[i])) i = j; });
     const one = R.length < 2 || R[1].top > R[0].top + 1, r = R[i], el = items[i].el, after = one ? y > (r.top + r.bottom) / 2 : x > (r.left + r.right) / 2;
-    drag.before = after ? (items[i + 1] || {}).key : items[i].key; line.hidden = false;
-    const s = one ? [el.offsetLeft + 36, el.offsetTop + (after ? el.offsetHeight : -4), el.offsetWidth - 36, 4] : [el.offsetLeft + (after ? el.offsetWidth : -4), el.offsetTop, 4, el.offsetHeight];
-    ['left', 'top', 'width', 'height'].forEach((k, j) => line.style[k] = s[j] + 'px');
+    const s = one ? [el.offsetLeft + 36, el.offsetTop + (after ? el.offsetHeight : -4), el.offsetWidth - 36, 4] : [el.offsetLeft + (after ? el.offsetWidth : -4), el.offsetTop, 4, el.offsetHeight], at = s.join();
+    drag.before = after ? (items[i + 1] || {}).key : items[i].key;   // writes, after the reads above
+    if (line.hidden || at !== lineAt) { lineAt = at; ['left', 'top', 'width', 'height'].forEach((k, j) => line.style[k] = s[j] + 'px'); }   // only when it moves: a style set again with the same values makes the next read lay the page out
+    line.hidden = false;
   }
   function stop() { if (!drag) return; if (drag.ghost) drag.ghost.remove(); items.forEach(i => i.el.classList.remove('mv')); line.hidden = true; drag = null; }
   list.addEventListener('pointerdown', e => {
@@ -97,10 +98,10 @@ export function initOverview(deck) {
     if (!drag.ghost) {
       if (!tools() || Math.hypot(drag.x - drag.x0, drag.y - drag.y0) < 6) return;
       if (!sel.has(drag.key)) { only(drag.key); mark(); } try { list.setPointerCapture(e.pointerId); } catch (_) {}
-      const g = drag.ghost = mk('div', 'ovgh', body), c = mk('canvas', '', g), from = byKey.get(drag.key).cv; c.width = from.width; c.height = from.height; c.getContext('2d').drawImage(from, 0, 0); if (sel.size > 1) mk('b', '', g).textContent = sel.size;
+      const g = drag.ghost = mk('div', 'ovgh', body), c = mk('canvas', '', g), from = byKey.get(drag.key).cv; c.width = from.width; c.height = from.height; c.getContext('2d').drawImage(from, 0, 0); if (sel.size > 1) mk('b', '', g).textContent = sel.size; g.style.left = g.style.top = '0';
       items.forEach(i => i.el.classList.toggle('mv', sel.has(i.key)));
     }
-    drag.ghost.style.left = drag.x + 14 + 'px'; drag.ghost.style.top = drag.y + 10 + 'px'; aim();
+    aim(); drag.ghost.style.transform = `translate(${drag.x + 14}px, ${drag.y + 10}px)`;   // the layout is read first; a transform, not `left` / `top`: those would make the next frame lay the page out
   });
   list.addEventListener('pointerup', e => {
     const d = drag; if (!d || e.pointerId !== d.id) return; stop();
@@ -149,7 +150,7 @@ export function initOverview(deck) {
   deck.onFrames.push(() => {
     if (!open) return; const now = performance.now(), key = deck.cur.v.key;
     if (key !== seen) { seen = key; if (key !== act) { act = key; if (tools() && sel.size < 2) only(key); mark(); } if (!drag) reveal(key); }
-    if (drag && drag.ghost) { const r = list.getBoundingClientRect(), v = drag.y < r.top + 50 ? drag.y - r.top - 50 : drag.y > r.bottom - 50 ? drag.y - r.bottom + 50 : 0; if (v) { list.scrollTop += clamp(v, -60, 60) * .3; aim(); } }
+    if (drag && drag.ghost) { const r = list.getBoundingClientRect(), v = drag.y < r.top + 50 ? drag.y - r.top - 50 : drag.y > r.bottom - 50 ? drag.y - r.bottom + 50 : 0; if (v) { aim(); list.scrollTop += clamp(v, -60, 60) * .3; } }
     for (const it of items) if (it.near && now >= it.next) { it.w = pixels(it); deck.thumb(it.key, it.cv, it.w); it.next = it.n < AGAIN.length ? now + AGAIN[it.n++] : Infinity; }
   });
 }
