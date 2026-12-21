@@ -10,7 +10,11 @@
 //   /api/history   saved versions · /api/edit → 204 if the edit key is right · /api/asset: POST a picture, GET /api/asset/<id>
 //                  ?layer=note on /api/doc and /api/history: the annotations, a second document that is never shown to viewers
 //   /api/log       GET: the change history (pages before / after) · POST {by, title, notes, pages}: add an entry
-//   /content.md    the whole deck as plain text (?lang=, ?from=, ?to=); the front page carries the same text as HTML
+//   /content.md    the whole deck as plain text (?lang=, ?from=, ?to=, ?p=, ?shots=1); the front page carries the same text as HTML
+//                  (?p=, ?from=&to= slice it too; ?format=md or Accept: text/markdown returns Markdown)
+//   /ai            reading page for AI assistants: the parts of about 5,000 characters, copy-all-links, download .md
+//   /r/<VIEW_KEY>  the same without a query string: /r/<VIEW_KEY>/1, /2 … (bare HTML), /1.md, /all.md · /p/<n>?k= is part n
+//   /robots.txt    every crawler and agent allowed
 //   everything else: static files from ../public. On SCREEN_HOSTS, pages are only served with a valid ?s= token.
 //
 // Settings (wrangler vars / secrets):
@@ -27,7 +31,7 @@
 // The latest state is kept in memory only (it changes ~15×/s; writing it to storage would be wasteful).
 // When a screen joins, the control side is asked to resend. Expiry and cleanup run on Durable Object alarms.
 
-import {outline, outlineHtml, outlineMd} from "../../public/js/doc.js";
+import {outline, outlineHtml, outlineMd, readerDocHtml, readerIndexHtml} from "../../public/js/doc.js";
 
 const TOK = /^[A-Za-z0-9]{10,40}$/, KEY = /^[A-Za-z0-9]{8,64}$/;
 const CLEAN_MS = 24 * 36e5;   // forget a room this long after its link expired
@@ -165,13 +169,21 @@ const NOPE = () => new Response("Not found", {status: 404, headers: {"content-ty
 // The deck as text, so that search tools and AI assistants can read the link without running the page's JavaScript.
 // content.json comes with the deployment, so one copy per isolate is enough; the text is rebuilt when the edits change.
 let CONTENT = null; const TEXTS = new Map();
-async function textOf(req, env, u, doc, md, k) {
+async function loadOutline(req, env, u, doc, k) {
   if (!CONTENT) { const r = await env.ASSETS.fetch(new Request(new URL("/content.json", u))); if (!r.ok) return null; CONTENT = await r.json(); }
   const LG = CONTENT.langs || ["en", "zh"], want = [u.searchParams.get("lang"), (/^\s*(zh|en)/i.exec(req.headers.get("accept-language") || "") || [])[1]].map(x => (x || "").toLowerCase()), lang = want.find(x => LG.includes(x)) || LG[0];
-  const from = md && Number(u.searchParams.get("from")) || 1, to = md && Number(u.searchParams.get("to")) || Infinity;
-  const id = [doc && doc.rev || 0, md, from, to, k, lang].join("|"); let t = TEXTS.get(id); if (t) return t;
-  const o = outline(CONTENT, doc, {lang, k}); t = {body: md ? outlineMd(o, {from, to}) : outlineHtml(o), md: o.md};
-  if (TEXTS.size > 20) TEXTS.clear(); TEXTS.set(id, t); return t;
+  return {o: outline(CONTENT, doc, {lang, k}), lang};
+}
+async function textOf(req, env, u, doc, md, k, forcedPart = 0) {
+  const from = Number(u.searchParams.get("from")) || 1, to = Number(u.searchParams.get("to")) || Infinity;
+  const part = forcedPart || Number(u.searchParams.get("p") || u.searchParams.get("part")) || 0;
+  const shots = md && u.searchParams.get("shots") === "1";
+  const wantLang = (u.searchParams.get("lang") || (/^\s*(zh|en)/i.exec(req.headers.get("accept-language") || "") || [])[1] || "").toLowerCase();
+  const id = [doc && doc.rev || 0, md, from, to, part, shots, k, wantLang].join("|"); let t = TEXTS.get(id); if (t) return t;
+  const loaded = await loadOutline(req, env, u, doc, k); if (!loaded) return null;
+  const o = loaded.o, opts = {from, to, part, shots};
+  t = {body: md ? outlineMd(o, opts) : outlineHtml(o, opts), md: o.md, o};
+  if (TEXTS.size > 30) TEXTS.clear(); TEXTS.set(id, t); return t;
 }
 const store = env => env.DOC ? env.DOC.get(env.DOC.idFromName("doc")) : null;
 async function getDoc(env, u) {
@@ -210,11 +222,36 @@ export default {
     }
     const isPage = u.pathname === "/" || u.pathname.endsWith("/") || u.pathname.endsWith(".html");
     const extra = {"cache-control": "no-store", "referrer-policy": "no-referrer", ...(gated ? {"x-robots-tag": "noindex"} : {})};
+    const rMatch = !screenHosts(env).includes(u.hostname) && /^\/r\/([^/]+)(?:\/(\d+(?:\.md)?|all\.md)?)?$/.exec(u.pathname);
+    if (rMatch) {                                                  // query-free reader links: /r/<VIEW_KEY>, /r/<VIEW_KEY>/1, /r/<VIEW_KEY>/all.md
+      let rk = ""; try { rk = decodeURIComponent(rMatch[1]); } catch (e) { return NOPE(); }
+      if (!hasKey || !same(rk, env.VIEW_KEY)) return NOPE();
+      const d = await getDoc(env, u), loaded = await loadOutline(req, env, u, d, env.VIEW_KEY); if (!loaded) return fail(404, "no content.json");
+      const sub = rMatch[2] || "";
+      if (!sub) return new Response(req.method === "HEAD" ? null : readerIndexHtml(loaded.o, u.origin, env.VIEW_KEY), {headers: {"content-type": "text/html; charset=utf-8", ...extra}});
+      if (sub === "all.md") return new Response(req.method === "HEAD" ? null : outlineMd(loaded.o), {headers: {"content-type": "text/markdown; charset=utf-8", ...extra}});
+      if (sub.endsWith(".md")) return new Response(req.method === "HEAD" ? null : outlineMd(loaded.o, {part: Number(sub.slice(0, -3))}), {headers: {"content-type": "text/markdown; charset=utf-8", ...extra}});
+      return new Response(req.method === "HEAD" ? null : readerDocHtml(loaded.o, {part: Number(sub)}), {headers: {"content-type": "text/html; charset=utf-8", ...extra}});
+    }
     const front = async text => {                                  // the deck page: edit document and plain text go into the HTML
-      const res = await env.ASSETS.fetch(new Request(new URL("/", u))); let html = await res.text(); const d = await getDoc(env, u), t = text ? await textOf(req, env, u, d, false, viaQuery ? env.VIEW_KEY : null).catch(() => null) : null;
+      const accept = req.headers.get("accept") || "";
+      const wantMd = text && (u.searchParams.get("format") === "md" || (/\btext\/markdown\b/i.test(accept) && !/\btext\/html\b/i.test(accept)));
+      const d = await getDoc(env, u);
+      if (wantMd) {
+        const t = await textOf(req, env, u, d, true, viaQuery ? env.VIEW_KEY : null).catch(() => null);
+        if (t) {
+          const h = new Headers({"content-type": "text/markdown; charset=utf-8", ...extra});
+          if (viaQuery) h.append("set-cookie", viewCookie(env));
+          return new Response(req.method === "HEAD" ? null : t.body, {headers: h});
+        }
+      }
+      const res = await env.ASSETS.fetch(new Request(new URL("/", u))); let html = await res.text();
+      const t = text ? await textOf(req, env, u, d, false, viaQuery ? env.VIEW_KEY : null).catch(() => null) : null;
       const put = (mark, s) => { html = html.replace(mark, () => s); };
-      put("<!--sr:head-->", `<script type="application/json" id="sr-doc"${text && editor ? " data-edit" : ""}>${JSON.stringify(d).replace(/</g, "\\u003c")}</script>` + (t ? `\n<link rel="alternate" type="text/markdown" href="${t.md}">` : ""));
+      const docTag = `<script type="application/json" id="sr-doc"${text && editor ? " data-edit" : ""}>${JSON.stringify(d).replace(/</g, "\\u003c")}</script>`;
+      put("<!--sr:head-->", t ? `<link rel="alternate" type="text/markdown" href="${t.md}">` : "");
       if (t) put("<!--sr:text-->", t.body);
+      put("</body>", docTag + "\n</body>");
       const h = new Headers({"content-type": "text/html; charset=utf-8", ...extra}); if (!text && hasKey) h.append("set-cookie", await screenCookie(env)); else if (viaQuery) h.append("set-cookie", viewCookie(env));
       return new Response(req.method === "HEAD" ? null : html, {status: res.status, headers: h});
     };
@@ -231,9 +268,22 @@ export default {
     }
     if (!viewer) return NOPE();
     if (isFront) return front(true);
-    if (u.pathname === "/content.md" && !screenHosts(env).includes(u.hostname)) {
-      const t = await textOf(req, env, u, await getDoc(env, u), true, viaQuery ? env.VIEW_KEY : null); if (!t) return fail(404, "no content.json: run node tools/export-text.mjs");
-      return new Response(t.body, {headers: {"content-type": "text/markdown; charset=utf-8", ...extra}});
+    if (!screenHosts(env).includes(u.hostname)) {
+      if (u.pathname === "/ai" || u.pathname === "/ai/") {
+        const loaded = await loadOutline(req, env, u, await getDoc(env, u), hasKey ? env.VIEW_KEY : null); if (!loaded) return fail(404, "no content.json");
+        const h = new Headers({"content-type": "text/html; charset=utf-8", ...extra}); if (viaQuery) h.append("set-cookie", viewCookie(env));
+        return new Response(req.method === "HEAD" ? null : readerIndexHtml(loaded.o, u.origin, hasKey ? env.VIEW_KEY : null), {headers: h});
+      }
+      const pMatch = /^\/p\/(\d+)$/.exec(u.pathname);
+      if (pMatch) {
+        const loaded = await loadOutline(req, env, u, await getDoc(env, u), viaQuery ? env.VIEW_KEY : null); if (!loaded) return fail(404, "no content.json");
+        const h = new Headers({"content-type": "text/html; charset=utf-8", ...extra}); if (viaQuery) h.append("set-cookie", viewCookie(env));
+        return new Response(req.method === "HEAD" ? null : readerDocHtml(loaded.o, {part: Number(pMatch[1])}), {headers: h});
+      }
+      if (u.pathname === "/content.md") {
+        const t = await textOf(req, env, u, await getDoc(env, u), true, viaQuery ? env.VIEW_KEY : null); if (!t) return fail(404, "no content.json: run node tools/export-text.mjs");
+        return new Response(t.body, {headers: {"content-type": "text/markdown; charset=utf-8", ...extra}});
+      }
     }
     const res = await env.ASSETS.fetch(req); if (!viaQuery) return res;
     const h = new Headers(res.headers); h.append("set-cookie", viewCookie(env)); for (const [k, v] of Object.entries(extra)) h.set(k, v);

@@ -168,47 +168,163 @@ function rows(items) {
   if (num.length) out.push('# ' + [...new Set(num)].join(' '));
   return out;
 }
+// compact stage rows for single-shot AI / plain-text reading: strip styling noise, axis ticks, and rows already spoken
+const cleanRow = r => r
+  .replace(/\\textcolor\{[^}]+\}\{([^}]*)\}/g, '$1')
+  .replace(/\\mathrm\{([^}]*)\}/g, '$1')
+  .replace(/\\,/g, ' ')
+  .replace(/[　\s]+/g, ' ')
+  .replace(/\s*\|\s*/g, '|')
+  .trim();
+function dupNarr(row, narr) {
+  if (/[$=≈≠≤≥<>÷×±%ρΛλμσΔτΩφ∇]|\d|T[₁₂]|D[₀]/.test(row)) return false;
+  if (/[A-Za-z]{2,}/.test(row)) return narr.toLowerCase().includes(row.toLowerCase());
+  const chars = [...row.replace(/[^\u4e00-\u9fff]/g, '')];
+  if (!chars.length) return true;
+  if (chars.length <= 3) return chars.every(ch => narr.includes(ch));
+  let hit = 0, total = 0;
+  for (let i = 0; i < chars.length - 1; i++) { total++; if (narr.includes(chars[i] + chars[i + 1])) hit++; }
+  return total > 0 && hit / total >= 0.7;
+}
+function sceneCompact(s, steps) {
+  const narr = steps.map(t => t.text || '').join(' ');
+  const seen = new Set([cleanRow(s.title || '')]), stage = [], alts = [], links = [], linkSeen = new Set();
+  for (const t of steps) {
+    if (t.alt && !alts.includes(t.alt)) alts.push(t.alt);
+    if (t.link && !linkSeen.has(t.link.href)) { linkSeen.add(t.link.href); links.push(t.link); }
+    for (const raw of t.rows) {
+      if (raw.startsWith('# ')) continue;
+      const r = cleanRow(raw);
+      if (!r || seen.has(r) || dupNarr(r, narr)) continue;
+      seen.add(r); stage.push(r);
+    }
+  }
+  return {stage, alts, links};
+}
+const PART_CHARS = 5500;
 const TXT = {
-  zh: {note: (o, m) => `这是演示页的纯文本版，含全部 ${o.pages} 步的讲稿、大屏文字和公式，不需要运行 JavaScript。同一内容的 Markdown：${m}（加 from=、to= 可只取一段步号）。“大屏”只列每一步新出现的内容；以 # 开头的一行是坐标刻度等纯数字；曲线和示意图请看“截图”。`,
-    stage: '大屏', shot: '截图', stale: '（这一页在网页上改过，截图可能是修改前的）', alt: '图示', step: '步', cut: '如果读到的内容被截断，请按段读取：'},
-  en: {note: (o, m) => `Plain-text version of this deck: narration, stage text and formulas of all ${o.pages} steps, readable without JavaScript. Same content as Markdown: ${m} (add from= and to= for a range of steps). "Stage" lists only what is new in each step; a line starting with # holds bare numbers such as axis ticks; see "Screenshot" for curves and drawings.`,
-    stage: 'Stage', shot: 'Screenshot', stale: ' (this page was edited on the web; the screenshot may predate the edit)', alt: 'Figure', step: 'Step', cut: 'If your tool cuts the text short, read it in parts: '},
+  zh: {stage: '大屏', shot: '截图', stale: '（网页改过）', alt: '图示', sep: '｜', colon: '：', semi: '；',
+    partHdr: (p, o) => `（第 ${p.part}/${p.total} 段：第 ${p.sceneFrom}–${p.sceneTo} 页，步 ${p.stepFrom}–${p.stepTo} / 共 ${o.pages} 步）`,
+    rangeHdr: (a, b, o) => `（步 ${a}–${b} / 共 ${o.pages} 步）`,
+    partEnd: (p, o) => `— 第 ${p.part}/${p.total} 段结束（步 ${p.stepFrom}–${p.stepTo} / 共 ${o.pages} 步） —`,
+    rangeEnd: (a, b, o) => `— 本段结束（步 ${a}–${b} / 共 ${o.pages} 步） —`,
+    allEnd: o => `— 全文结束（共 ${o.scenes.length} 页，${o.pages} 步） —`,
+    badPart: (n, t) => `第 ${n} 段不存在，共 ${t} 段。`},
+  en: {stage: 'Stage', shot: 'Screenshot', stale: ' (edited)', alt: 'Figure', sep: ' | ', colon: ': ', semi: '; ',
+    partHdr: (p, o) => ` (Part ${p.part}/${p.total}: pages ${p.sceneFrom}–${p.sceneTo}, steps ${p.stepFrom}–${p.stepTo} of ${o.pages})`,
+    rangeHdr: (a, b, o) => ` (steps ${a}–${b} of ${o.pages})`,
+    partEnd: (p, o) => `— End of Part ${p.part}/${p.total} (steps ${p.stepFrom}–${p.stepTo} of ${o.pages}) —`,
+    rangeEnd: (a, b, o) => `— End of range (steps ${a}–${b} of ${o.pages}) —`,
+    allEnd: o => `— End of deck (${o.scenes.length} pages, ${o.pages} steps) —`,
+    badPart: (n, t) => `Part ${n} does not exist (${t} parts total).`},
 };
 const txOf = o => TXT[o.lang] || TXT.en;
-export function outlineMd(o, {from = 1, to = Infinity} = {}) {
-  const X = txOf(o), out = [`# ${o.h1 || o.title}`, '', `> ${X.note(o, o.md)}`, ...(o.chunks.length ? ['>', `> ${X.cut}${o.chunks.map(c => `[${c.a}–${c.b}](${c.href})`).join(' · ')}`] : []), '', o.sub || '', '']; let part = null;
+const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+function sceneHtmlLines(s, steps, X) {
+  const {stage, alts, links} = sceneCompact(s, steps);
+  const body = steps.map(t => `[${t.page}]${esc(t.text)}`).join(' ');
+  const extra = [
+    stage.length ? `${X.stage}${X.colon}${stage.map(esc).join(X.semi)}` : '',
+    alts.length ? `${X.alt}${X.colon}${alts.map(esc).join(X.semi)}` : '',
+    ...links.map(l => `<a href="${esc(l.href)}">${esc(l.text)}</a>`),
+  ].filter(Boolean);
+  return [`<h2>${s.n}.${esc(s.title)}</h2>`, `<p>${body}${extra.length ? X.sep + extra.join(X.sep) : ''}</p>`];
+}
+function sceneMdLines(s, steps, X, shots) {
+  const {stage, alts, links} = sceneCompact(s, steps);
+  const body = steps.map(t => `[${t.page}]${t.text}`).join(' ');
+  const extra = [
+    stage.length ? `${X.stage}${X.colon}${stage.join(X.semi)}` : '',
+    alts.length ? `${X.alt}${X.colon}${alts.join(X.semi)}` : '',
+    ...links.map(l => `[${l.text}](${l.href})`),
+    ...(shots ? steps.flatMap(t => [...t.imgs.map(h => `![](${h})`), ...(t.shot ? [`${X.shot} ${t.page}: ${t.shot}${s.edited ? X.stale : ''}`] : [])]) : []),
+  ].filter(Boolean);
+  return [`## ${s.n}.${s.title}`, `${body}${extra.length ? X.sep + extra.join(X.sep) : ''}`];
+}
+export function outlineParts(o, maxChars = PART_CHARS) {
+  const X = txOf(o), groups = []; let cur = [], len = 0;
   for (const s of o.scenes) {
-    const st = s.steps.filter(t => t.page >= from && t.page <= to); if (!st.length) continue;
-    if (s.part !== part) { part = s.part; if (part) out.push('---', '', `*${part}*`, ''); }
-    out.push(`## ${s.n}. ${s.title}`, '');
-    for (const t of st) {
-      out.push(`**[${X.step} ${t.page}]** ${t.text}`, '');
-      if (t.alt) out.push(`- ${X.alt}: ${t.alt}`);
-      if (t.rows.length) { out.push(`- ${X.stage}:`); t.rows.forEach(r => out.push(`  - ${r}`)); }
-      t.imgs.forEach(h => out.push(`- ![](${h})`)); if (t.link) out.push(`- [${t.link.text}](${t.link.href})`);
-      if (t.shot) out.push(`- ${X.shot}: ${t.shot}${s.edited ? X.stale : ''}`);
-      out.push('');
-    }
+    const slen = sceneHtmlLines(s, s.steps, X).join('\n').length + 1;
+    if (cur.length && len + slen > maxChars) { groups.push({scenes: cur, chars: len}); cur = []; len = 0; }
+    cur.push(s); len += slen;
   }
-  if (o.end && to === Infinity) out.push(o.end, '');
+  if (cur.length) groups.push({scenes: cur, chars: len});
+  return groups.map((g, i) => ({
+    part: i + 1, total: groups.length, chars: g.chars, scenes: g.scenes,
+    sceneFrom: g.scenes[0].n, sceneTo: g.scenes[g.scenes.length - 1].n,
+    stepFrom: g.scenes[0].steps[0].page, stepTo: g.scenes[g.scenes.length - 1].steps.at(-1).page,
+  }));
+}
+function sliceOutline(o, {from = 1, to = Infinity, part = 0, maxChars = PART_CHARS} = {}) {
+  const pNum = Number(part) || 0;
+  if (pNum > 0) {
+    const parts = outlineParts(o, maxChars), p = parts[pNum - 1];
+    if (!p) return {bad: {n: pNum, total: parts.length}};
+    return {scenes: p.scenes.map(s => ({s, st: s.steps})), partInfo: p, from: p.stepFrom, to: p.stepTo, isFirst: p.part === 1, isLast: p.part === p.total};
+  }
+  const f = Math.max(1, Number(from) || 1), t = Number(to) > 0 ? Math.min(Number(to), o.pages) : o.pages;
+  const sliced = f > 1 || t < o.pages;
+  const scenes = o.scenes.map(s => ({s, st: sliced ? s.steps.filter(x => x.page >= f && x.page <= t) : s.steps})).filter(x => x.st.length);
+  return {scenes, partInfo: null, sliced, from: f, to: t, isFirst: f <= 1, isLast: t >= o.pages};
+}
+export function outlineMd(o, opts = {}) {
+  const X = txOf(o), sl = sliceOutline(o, opts), shots = !!opts.shots;
+  if (sl.bad) return `# ${o.h1 || o.title}\n${X.badPart(sl.bad.n, sl.bad.total)}`;
+  const hdr = sl.partInfo ? X.partHdr(sl.partInfo, o) : sl.sliced ? X.rangeHdr(sl.from, sl.to, o) : '';
+  const out = [`# ${o.h1 || o.title}${hdr}`];
+  if (sl.isFirst && o.sub) out.push(o.sub);
+  let part = null;
+  for (const {s, st} of sl.scenes) {
+    if (s.part !== part) { part = s.part; if (part) out.push(`*${part}*`); }
+    out.push(...sceneMdLines(s, st, X, shots));
+  }
+  if (sl.isLast && o.end) out.push(o.end);
+  out.push(sl.partInfo ? (sl.isLast ? X.allEnd(o) : X.partEnd(sl.partInfo, o)) : sl.sliced ? X.rangeEnd(sl.from, sl.to, o) : X.allEnd(o));
   return out.join('\n');
 }
-const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
-export function outlineHtml(o) {
-  const X = txOf(o), out = [`<h1>${esc(o.h1 || o.title)}</h1>`, `<p>${esc(X.note(o, '\u0001')).replace('\u0001', `<a href="${esc(o.md)}">content.md</a>`)}</p>`, o.chunks.length ? `<p>${X.cut}${o.chunks.map(c => `<a href="${esc(c.href)}">${c.a}–${c.b}</a>`).join(' · ')}</p>` : '', `<p>${esc(o.sub)}</p>`]; let part = null;
-  for (const s of o.scenes) {
+export function outlineHtml(o, opts = {}) {
+  const X = txOf(o), sl = sliceOutline(o, opts);
+  if (sl.bad) return `<h1>${esc(o.h1 || o.title)}</h1>\n<p>${esc(X.badPart(sl.bad.n, sl.bad.total))}</p>`;
+  const hdr = sl.partInfo ? X.partHdr(sl.partInfo, o) : sl.sliced ? X.rangeHdr(sl.from, sl.to, o) : '';
+  const out = [`<h1>${esc(o.h1 || o.title)}${esc(hdr)}</h1>`];
+  if (sl.isFirst && o.sub) out.push(`<p>${esc(o.sub)}</p>`);
+  let part = null;
+  for (const {s, st} of sl.scenes) {
     if (s.part !== part) { part = s.part; if (part) out.push(`<p><em>${esc(part)}</em></p>`); }
-    out.push(`<section><h2>${s.n}. ${esc(s.title)}</h2>`);
-    for (const t of s.steps) {
-      out.push(`<p><strong>[${X.step} ${t.page}]</strong> ${esc(t.text)}</p>`);
-      const li = []; if (t.alt) li.push(`${X.alt}: ${esc(t.alt)}`);
-      if (t.rows.length) li.push(`${X.stage}:<ul>${t.rows.map(r => `<li>${esc(r)}</li>`).join('')}</ul>`);
-      t.imgs.forEach(h => li.push(`<a href="${esc(h)}">${esc(h.split('?')[0])}</a>`)); if (t.link) li.push(`<a href="${esc(t.link.href)}">${esc(t.link.text)}</a>`);
-      if (t.shot) li.push(`<a href="${esc(t.shot)}">${X.shot} ${t.page}</a>${s.edited ? X.stale : ''}`);
-      if (li.length) out.push(`<ul>${li.map(x => `<li>${x}</li>`).join('')}</ul>`);
-    }
-    out.push('</section>');
+    out.push(...sceneHtmlLines(s, st, X));
   }
-  if (o.end) out.push(`<p>${esc(o.end)}</p>`);
+  if (sl.isLast && o.end) out.push(`<p>${esc(o.end)}</p>`);
+  out.push(`<p>${esc(sl.partInfo ? (sl.isLast ? X.allEnd(o) : X.partEnd(sl.partInfo, o)) : sl.sliced ? X.rangeEnd(sl.from, sl.to, o) : X.allEnd(o))}</p>`);
   return out.join('\n');
+}
+export function readerDocHtml(o, opts = {}) {
+  const X = txOf(o), sl = sliceOutline(o, opts);
+  const suffix = sl.partInfo ? X.partHdr(sl.partInfo, o) : sl.sliced ? X.rangeHdr(sl.from, sl.to, o) : '';
+  return `<!doctype html><html lang="${o.lang === 'zh' ? 'zh-CN' : 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${esc((o.h1 || o.title) + suffix)}</title><style>body{max-width:48em;margin:24px auto;padding:0 16px;font:16px/1.7 system-ui,sans-serif;color:#111}h1{font-size:1.35em}h2{font-size:1.05em;margin:1.2em 0 .3em}p{margin:.3em 0}</style></head><body><main>\n${outlineHtml(o, opts)}\n</main></body></html>`;
+}
+export function readerIndexHtml(o, origin, k) {
+  const parts = outlineParts(o), qk = k ? `?k=${encodeURIComponent(k)}` : '', ek = k ? encodeURIComponent(k) : '';
+  const pathUrls = parts.map(p => k ? `${origin}/r/${ek}/${p.part}` : `${origin}/p/${p.part}`);
+  const queryUrls = parts.map(p => `${origin}/${qk ? qk + '&' : '?'}p=${p.part}`);
+  const mdUrl = k ? `${origin}/r/${ek}/all.md` : `${origin}/content.md`;
+  const rows = parts.map((p, i) => `<li><strong>第 ${p.part}/${p.total} 段</strong>（第 ${p.sceneFrom}–${p.sceneTo} 页，步 ${p.stepFrom}–${p.stepTo}，约 ${p.chars} 字）：<a href="${esc(pathUrls[i])}">${esc(pathUrls[i])}</a> <button type="button" data-copy="${esc(pathUrls[i])}">复制</button><div class="sc">${esc(p.scenes.map(s => `${s.n}.${s.title}`).join(' / '))}</div></li>`).join('\n');
+  return `<!doctype html><html lang="${o.lang === 'zh' ? 'zh-CN' : 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${esc(o.h1 || o.title)} — AI 分段阅读</title><style>body{max-width:52em;margin:28px auto;padding:0 18px;font:16px/1.65 system-ui,sans-serif;color:#111}h1{font-size:1.4em;margin:0 0 8px}p{margin:8px 0}.bar{display:flex;flex-wrap:wrap;gap:10px;margin:16px 0}button,a.btn{padding:8px 14px;border:1px solid #222;border-radius:6px;background:#fff;color:#111;font:inherit;cursor:pointer;text-decoration:none}button:hover,a.btn:hover{background:#f3f4f6}button.pri{background:#111;color:#fff}button.pri:hover{background:#333}ol{padding-left:20px}li{margin:12px 0}.sc{color:#555;margin-top:4px}pre{background:#f6f7f9;padding:12px;border-radius:6px;overflow-x:auto;font-size:14px;line-height:1.5}</style></head><body><main>
+<h1>${esc(o.h1 || o.title)}</h1>
+<p>共 ${o.scenes.length} 页、${o.pages} 步，按页边界自动分为 ${parts.length} 段（每段约 5,000 字，无页面壳代码，方便网页版 AI 依次完整读取）。</p>
+<div class="bar">
+  <button type="button" class="pri" id="cPath">复制全部分段链接（纯路径，推荐）</button>
+  <button type="button" id="cQuery">复制 ?p= 分段链接</button>
+  <button type="button" id="cAll">复制全文纯文本</button>
+  <a class="btn" href="${esc(mdUrl)}" download="report.md">下载 .md 文件</a>
+</div>
+<p>用法：把下面裸链接发给网页版 AI（每行一条，不要带 Markdown 括号），让它依次读取；如果该对话禁止直接抓取未收录外链，点「下载 .md 文件」直接上传给 AI 即可一次性读完。</p>
+<pre id="urls">${esc(pathUrls.join('\n'))}</pre>
+<ol>${rows}</ol>
+</main><script>
+const copy=async(t,b)=>{await navigator.clipboard.writeText(t);const s=b.textContent;b.textContent='已复制';setTimeout(()=>b.textContent=s,1400);};
+document.getElementById('cPath').onclick=e=>copy(${JSON.stringify(pathUrls.join('\n'))},e.target);
+document.getElementById('cQuery').onclick=e=>copy(${JSON.stringify(queryUrls.join('\n'))},e.target);
+document.getElementById('cAll').onclick=async e=>{const r=await fetch(${JSON.stringify(mdUrl)});if(r.ok)await copy(await r.text(),e.target);};
+document.querySelectorAll('[data-copy]').forEach(b=>b.onclick=()=>copy(b.dataset.copy,b));
+</script></body></html>`;
 }

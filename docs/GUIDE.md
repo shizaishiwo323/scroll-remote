@@ -108,6 +108,13 @@ Narration belongs to its page and goes along when the page is moved, deleted or 
 
 The stage is a canvas, so plain fetchers and AI assistants used to get an empty shell. Now the front page's HTML carries the full text, and `/content.md` serves the same as Markdown: narration, the texts and formulas that appear on the stage in each step, and links to screenshots, with web edits applied. `/content.md?from=20&to=30` returns a range, `?lang=en` picks the language.
 
+Web AI assistants cut a long page off after about 10,000 characters and often refuse links with several query parameters. So the text also comes in parts of about 5,000 characters, each starting and ending with its part number, pages and steps:
+
+- `/ai?k=<VIEW_KEY>` lists the parts with their pages and titles, with buttons to copy all part links, copy the whole text, or download a `.md` file to upload instead.
+- `/r/<VIEW_KEY>/1`, `/2` … are the parts as bare HTML with no query string, no JavaScript and no CSS; `/r/<VIEW_KEY>/1.md` and `/r/<VIEW_KEY>/all.md` are Markdown. Hand an assistant these links one per line, without `[text](url)` brackets.
+- `/?k=<VIEW_KEY>&p=2`, `/p/2?k=<VIEW_KEY>` and `&from=41&to=80` slice the front page too; `?format=md` or `Accept: text/markdown` returns Markdown. Screenshot links are left out unless `?shots=1`.
+- `/robots.txt` allows every crawler and agent. A private site still answers 404 without its key and sends `x-robots-tag: noindex`, so nothing is indexed.
+
 - `tools/export-text.mjs` runs every scene in Node on a stand-in canvas, records what is written on it and stores `public/content.json`. `wrangler deploy` runs it first. `node tools/export-text.mjs --md` prints the result.
 - `tools/shots.mjs` takes a screenshot of the stage for every step with your local Chrome into `public/shots/`, so readers also get the curves and drawings. Run it after changing scenes, then deploy; steps that changed since their screenshot stop linking to it. `--url <link>` captures a running site including its web edits.
 - A scene may also describe its drawing: `alt: 'text'`, or an array with one entry per step.

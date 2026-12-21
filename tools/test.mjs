@@ -49,8 +49,9 @@ test('added items: range of steps', () => { const st = [{uid: 'b0'}, {uid: 'b1'}
 test('plain text: edits applied, covered items left out, links carry the view key, HTML escaped', () => {
   const content = {title: 't', h1: 'h', sub: '', end: 'bye', parts: ['Part'], scenes: [{title: 'A', steps: ['a0', 'a1'], items: [[{t: 'text', s: 'one', x: 100, y: 100}, {t: 'text', s: 'two', x: 100, y: 300}], [{t: 'math', s: 'x^2', x: 900, y: 900}]], shots: ['shots/1.webp', null]}]};
   const doc = {rev: 3, intro: {end: 'ciao'}, scenes: {A: {edits: [{kind: 'text', src: 'one', text: '<b>1'}, {kind: 'math', src: 'x^2', hide: true}], blocks: [{id: 'm', type: 'mask', x: 0, y: 250, w: 500, h: 100}, {id: 'n', type: 'text', x: 0, y: 0, text: 'added', from: 'b1'}]}}};
-  const o = outline(content, doc, {lang: 'en', k: 'KEY'}), md = outlineMd(o), html = outlineHtml(o);
-  assert.deepEqual(o.scenes[0].steps.map(s => s.rows), [['<b>1'], ['added']]); assert.match(md, /shots\/1\.webp\?k=KEY/); assert.match(md, /content\.md\?k=KEY/); assert.match(md, /ciao/); assert.match(html, /&lt;b&gt;1/); assert.doesNotMatch(html, /<b>1/);
+  const o = outline(content, doc, {lang: 'en', k: 'KEY'}), md = outlineMd(o, {shots: true}), html = outlineHtml(o);
+  assert.deepEqual(o.scenes[0].steps.map(s => s.rows), [['<b>1'], ['added']]); assert.match(md, /shots\/1\.webp\?k=KEY/); assert.match(o.md, /content\.md\?k=KEY/); assert.match(md, /ciao/); assert.match(html, /&lt;b&gt;1/); assert.doesNotMatch(html, /<b>1/);
+  assert.doesNotMatch(outlineMd(o), /shots\/1\.webp/);                                     // screenshots only on request (?shots=1)
   assert.doesNotMatch(outlineMd(o, {from: 2, to: 2}), /a0/);
 });
 // ---------- shapes ----------
