@@ -182,6 +182,8 @@ async function getDoc(env, u) {
 export default {
   async fetch(req, env) {
     const u = new URL(req.url), room = code => env.ROOM.get(env.ROOM.idFromName(code.toUpperCase()));
+    // every crawler and AI agent may read the site; a private deck still answers 404 without its key and its pages carry noindex
+    if (u.pathname === "/robots.txt") return new Response("User-agent: *\nAllow: /\n", {headers: {"content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=3600"}});
     const hasKey = typeof env.VIEW_KEY === "string" && env.VIEW_KEY.length >= 16, gated = hasKey || env.PRIVATE === "1";
     const viaQuery = hasKey && same(u.searchParams.get("k"), env.VIEW_KEY), holder = viaQuery || (hasKey && same(cookieOf(req, cookieName(env)), env.VIEW_KEY));
     const onScreen = cookieOf(req, cookieName(env) + "s"), viewer = !gated || holder || (hasKey && !!onScreen && same(onScreen, await screenPass(env)));
