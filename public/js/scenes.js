@@ -89,7 +89,9 @@ const flow = {
     ring.rotation.z = -Math.PI / 2; g.add(ring);
     const im = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 12, 8), new THREE.MeshStandardMaterial({color: 0xffffff, roughness: .45, metalness: 0}), NP); g.add(im); this.im = im;
     for (let i = 0; i < NP; i++) im.setColorAt(i, new THREE.Color(0x4aa3ff));   // allocate instance colours before the first render
-    this.P = Array.from({length: NP}, (_, i) => ({x: -XL + Math.random() * 2 * XL, rho: Math.sqrt(Math.random()) * .85, th: Math.random() * Math.PI * 2}));
+    let seed = 20240611; const rnd = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+    // a fixed seed: the page looks the same every time it is loaded, so pictures of it can be compared (change history, annotations)
+    this.P = Array.from({length: NP}, (_, i) => ({x: -XL + rnd() * 2 * XL, rho: Math.sqrt(rnd()) * .85, th: rnd() * Math.PI * 2}));
     this.tmp = {m: new THREE.Matrix4(), q: new THREE.Quaternion(), s: new THREE.Vector3(), v: new THREE.Vector3(), c: new THREE.Color()};
   },
   update(p, {dt}) {

@@ -54,7 +54,7 @@ export async function initEdit(deck) {
   const start = async (note = false) => {
     mod = mod || await import('./editor.js'); pn.hidden = true; noting = note;
     let doc = null; if (note) { const d = await notes.load().catch(() => null); doc = d && d.of != null ? d : {...JSON.parse(JSON.stringify(deck.doc || {})), of: deck.rev, rev: d && d.rev || 0}; }      // empty: starts from what viewers see
-    await mod.openEditor(deck, note ? notes : server ? remote : local, label, {note, doc, log: server ? remote : null}); label();
+    await mod.openEditor(deck, note ? notes : server ? remote : local, label, {note, doc, log: server ? remote : null, notes: server ? notes : null}); label();
   };
   const label = () => {
     const on = !!deck.editing; b.textContent = on && !noting ? t().exit : t().edit; n.textContent = on && noting ? t().noteExit : t().note;

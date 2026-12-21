@@ -428,11 +428,25 @@ export function createDeck({scenes, i18n, doc}) {
   }
   // the same picture right now, into a new canvas (null: no such page). For the change history (editor.js, tools/history.mjs):
   // the clock stands still at 6 s, so that a page that did not change gives the same picture. The stage is painted again in the next frame.
-  deck.picture = (key, w = 960) => { const c = document.createElement('canvas'), was = clock; clock = 6; try { return drawMini(c, key, w) ? c : null; } finally { clock = was; } };
-  function drawMini(canvas, key, w) {
+  // i = one of its steps (default: the last one).
+  deck.picture = (key, w = 960, i) => { const c = document.createElement('canvas'), was = clock; clock = 6; try { return drawMini(c, key, w, i) ? c : null; } finally { clock = was; } };
+  // pictures of every step of the pages `keys` (null: all) with the edit document d (undefined: as it is), w pixels wide:
+  // {key: {title, text, steps: [{uid, i, n, t, c}]}}, t = its narration, n = the step's number in the whole deck (the counter at the bottom right).
+  // The document shown before is put back. For the editor's preview and change history, and tools/site.mjs.
+  deck.shots = (d, keys = null, w = 480) => {
+    const was = doc; if (d !== undefined) deck.setDoc(d, {dom: false}); const out = {};
+    try {
+      VIEW.forEach((v, vi) => {
+        if (keys && !keys.includes(v.key)) return;
+        out[v.key] = {title: T(v.title), text: [T(v.title), ...v.steps.map(s => T(s.txt))].join('\n'), steps: v.steps.map((s, i) => ({uid: s.uid, i, n: firstOf[vi] + i + 1, t: T(s.txt), c: deck.picture(v.key, w, i)}))};
+      });
+    } finally { if (d !== undefined) deck.setDoc(was, {dom: false}); }
+    return out;
+  };
+  function drawMini(canvas, key, w, at) {
     const v = VIEW.find(v => v.key === key); if (!v) return false;
     mini = mini || makeDraw(document.createElement('canvas').getContext('2d'));
-    const g = mini.g, c = g.canvas, i = v.steps.length - 1, st = {...v.steps[i], i}, f = .97, p = progress(st, f); c.width = w * 2; c.height = Math.round(w * 2 * H / W);      // twice the size, then scaled down: thin lines stay visible
+    const g = mini.g, c = g.canvas, i = at == null ? v.steps.length - 1 : clamp(at, 0, v.steps.length - 1), st = {...v.steps[i], i}, f = .97, p = progress(st, f); c.width = w * 2; c.height = Math.round(w * 2 * H / W);      // twice the size, then scaled down: thin lines stay visible
     g.imageSmoothingQuality = 'high'; g.fillStyle = BG; g.fillRect(0, 0, c.width, c.height);
     try { if (v.sc.group && v.sc.cam) { show3d(v, p, 0, {az: 0, el: 0, zoom: 1}); rawDraw.call(g, gl, 0, 0, c.width, c.height); } const s = c.width / W; g.setTransform(s, 0, 0, s, 0, 0); show2d(mini, v, st, f, p, s, 0); } catch (e) { console.error('thumbnail', key, e); }
     canvas.width = w; canvas.height = c.height / 2; const x = canvas.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(c, 0, 0, canvas.width, canvas.height); return true;

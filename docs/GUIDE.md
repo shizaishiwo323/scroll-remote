@@ -43,6 +43,13 @@ const myScene = {
 
 A scene without `setup` / `cam` is pure 2D (curves, diagrams). Use `ramp(p, a, b)` and `ease()` to map a stretch of progress to an animation.
 
+## Words: step and page
+
+- **Step** (讲解页): one step of the narration, the number in the counter at the bottom right: `12 / 40` is step 12 of 40. The larger number.
+- **Page** (页面): one scene (one entry of `scenes.js`), usually several steps. One tile of the page overview. The smaller number.
+
+Annotations, the change log, previews, `tools/notes.mjs` and `tools/history.mjs` all point at steps; when you say "page 5", say which of the two you mean.
+
 ## Editing on the page
 
 ```bash
@@ -66,7 +73,8 @@ To do without a second key, give the site a `VIEW_KEY` ([below](#only-for-people
 | Axes, curves, bars, arrows, dots, 3D models | Click on the line or shape (or frame it): they can be moved and deleted. "Select the whole chart" takes an axis with its labels and curves |
 | Narration, titles | Click on the left and type; below each step and page are buttons to add, delete and move |
 | Change your mind | Undo / redo; "Changes" restores single edits or loads one of the last 40 versions |
-| See what changed | "Changes" → "History": every saving and every round of annotations, with each changed page before and after, side by side; titles and narration below them, red = gone, green = new |
+| See what changed | "Changes" has four tabs, newest first: **Current** (every change in the edit document), **Annotations** (those not yet handled, and every round the AI assistant handled, with what it asked for), **Edits** (every saving on the page and every round of changes by the AI assistant) and **Earlier versions**. "Details" shows each changed step before and after, side by side; titles and narration below them, red = gone, green = new |
+| Preview | Every entry has "Preview": it goes to the step that changed and switches the stage and the narration between "Before / After / Now" (annotations: "Plain / Annotated"); ‹ › go through the steps that changed. Nothing is changed while previewing; Esc or "End preview" goes back. Restore or load right from the preview bar |
 
 Nothing is published until you press "Save"; screens that are presenting then update by themselves. Unsaved work is kept as a draft in the browser. If two devices edit at once, the second one to save is told, not silently overwritten.
 
@@ -80,17 +88,21 @@ Nothing is published until you press "Save"; screens that are presenting then up
 
 Next to "Edit" there is "Annotate" (with the Worker only). Annotation mode can do exactly what edit mode does, and looks the same with a red frame, but nothing done there is ever shown to viewers: it is kept in a second document (`/api/doc?layer=note`) and says what you want changed. Move a curve where it should be, delete what should go, write "make this red" as a text next to it, then Save.
 
+A box, arrow, text … added in annotation mode shows on one step only, the one it was drawn on; the other steps of the same page do not show it. To show it on more steps, select it and change "From … to" in its panel.
+
 The assistant turns the annotations into real changes, usually in `scenes.js`, then clears them:
 
 ```bash
-node tools/notes.mjs   --url "<link>" [--shots dir]          # the annotations in words, page by page (+ pictures: now | annotated)
-node tools/history.mjs before --url "<link>"                  # pictures of all pages before changing anything
+node tools/notes.mjs   --url "<link>" [--shots dir]          # the annotations in words, page by page, with their steps (+ pictures of those steps: now | annotated)
+node tools/history.mjs before --url "<link>"                  # pictures of every step before changing anything
 # … change scenes.js, deploy …
-node tools/history.mjs after  --url "<link>" --title "…" --notes   # the pages that changed go into the history, with the annotations
+node tools/history.mjs after  --url "<link>" --title "…" --notes   # the steps that changed go into the history, with the annotations
 node tools/notes.mjs   --url "<link>" --clear               # annotations done
 ```
 
 `<link>` is the link that opens the site (`?k=<VIEW_KEY>` with `VIEWERS_EDIT="1"`; otherwise put the edit key into `SR_EDIT_KEY`). Saving in edit mode adds its own entry to the history. The history keeps the last 200 entries; its pictures are stored like uploaded pictures.
+
+Changes are found by drawing every step with the clock standing still, so a picture differs only when its content does. A scene that places things with `Math.random()` when it loads looks different every time and cannot be compared: use a random generator with a fixed seed (see the particle page in `scenes.js`).
 
 ### Page overview
 

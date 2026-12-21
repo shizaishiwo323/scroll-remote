@@ -1,5 +1,7 @@
 // Annotations in words: what differs between the document viewers see and the annotation document (edit.js "Annotate").
 // describeNotes(base, note, titleOf) → [{key, title, items: [sentence, …]}], one entry per page, plus key null for the whole deck.
+// An item added in annotation mode is shown on one step only (讲解页: the step on which it was drawn); tools/notes.mjs adds
+// steps: [n, …] to each page, the steps that look different with the annotations.
 // Used by tools/notes.mjs (to tell the AI assistant what to change) and tools/history.mjs (to keep it with the change history).
 
 const L = v => v == null ? '' : typeof v === 'object' ? String(v.zh ?? v.en ?? Object.values(v)[0] ?? '') : String(v);
@@ -65,5 +67,7 @@ export function describeNotes(base, note, names = k => k) {
   return out;
 }
 
+// the steps (讲解页, numbered as on the counter at the bottom right) where an annotated page looks different, if known (tools/notes.mjs)
+export const onSteps = p => p.steps && p.steps.length ? `（讲解页 ${p.steps.join('、')}）` : '';
 // as text, one page after the other
-export const notesText = L2 => L2.map(p => `## ${p.title}\n` + p.items.map(s => `- ${s}`).join('\n')).join('\n\n');
+export const notesText = L2 => L2.map(p => `## ${p.title}${onSteps(p)}\n` + p.items.map(s => `- ${s}`).join('\n')).join('\n\n');

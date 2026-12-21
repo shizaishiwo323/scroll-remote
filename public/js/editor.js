@@ -21,10 +21,14 @@ const TX = {
     hist: '历史版本', load: '载入', loaded: r => `已载入第 ${r} 版，保存后生效`, conflict: '别的设备已经保存了新版本', theirs: '载入新版本', mine: '用我的覆盖', draft: '已恢复上次没保存的草稿', leave: '还有改动没保存', saveExit: '保存并退出', drop: '放弃改动', fail: e => '保存失败：' + e, up1: '正在上传图片…', upFail: e => '图片上传失败：' + e,
     copy: '复制', cut: '剪切', paste: '粘贴', copied: n => `已复制 ${n} 项，到任何一页按 Ctrl+V 粘贴`, cutN: n => `已剪切 ${n} 项，到任何一页按 Ctrl+V 粘贴`, pasted: n => `已粘贴 ${n} 项`, shot: '正在把图形存成图片…',
     noteHint: '批注模式：在这里做的改动和编辑模式一样，但不会生效，只是给 AI 助手的修改要求。AI 助手照着改完后会清掉批注。', noteOld: '这些批注是在汇报的旧版本上做的',
-    story: '修改历史', byNote: '按批注修改', byEdit: '网页编辑', before: '修改前', after: '修改后', pagesN: n => `${n} 页`, asked: '批注要求', none: '（无）', histFail: e => '修改历史没有记下：' + e,
+    story: '修改历史', byNote: 'AI 按批注修改', byEdit: '网页编辑', before: '修改前', after: '修改后', pagesN: n => `${n} 页`, asked: '批注要求', none: '（无）', histFail: e => '修改历史没有记下：' + e,
     k: {move: '移动图形', batch: '批量移动 / 修改', batchDel: '批量删除', text: '改大屏文字', math: '改公式', img: '改图片', hide: '删除大屏内容', steps: '改讲稿', stepHide: '删除讲稿步', add: '新增讲稿步', title: '改标题', page: '新增页面', copy: '复制的页面', pageHide: '删除页面', block: '新增', intro: '改开头 / 结尾', order: '调整页面顺序'}, all: '所有页', localNote: '本机模式：只存在这个浏览器里，用“导出”得到 doc.json',
     find: '查找替换', fFind: '查找', fRep: '替换为', fAll: '全部', fNarr: '讲稿', fStage: '放映屏', fCase: '区分大小写', fRepAll: '全部替换', fRepOne: '替换', fN: (n, m) => `${n} 处，在 ${m} 段文字里`, fNone: '没有找到', fBusy: '正在查找…', fDone: n => `已替换 ${n} 处，可以撤销`, fTitle: '标题', fIntro: '开头 / 结尾', fPage: n => `第 ${n} 页`, fMore: n => `只列出前 ${n} 段`,
-    arrowHint: '拖动箭头两端的圆点可以改起点和终点，按住 Shift 拖动时按 15° 取整'},
+    arrowHint: '拖动箭头两端的圆点可以改起点和终点，按住 Shift 拖动时按 15° 取整',
+    tNow: n => `当前改动 (${n})`, tNote: '批注', tEdit: '编辑', notePending: '待处理的批注', noteRound: '批注', itemsN: n => `${n} 条`, moreN: n => `还有 ${n} 条`, detail: '详情', stepsN: n => `${n} 个讲解页`,
+    noNotes: '还没有批注记录', noEdits: '还没有修改记录', noteGone: '这轮批注的原稿已不在保存范围内，只能看文字', cur: '当前',
+    pv: '预览', pvExit: '退出预览', pvBefore: '修改前', pvAfter: '修改后', pvNow: '现在', pvNote: '批注', pvPlain: '原样', pvVer: r => `第 ${r} 版`, pvOf: s => '预览：' + s,
+    pvStep: n => `讲解页 ${n}`, pvSpot: (i, m) => `第 ${i}/${m} 处`, pvNone: '这一版没有这一讲解页', pvSame: '画面和讲稿上看不出差别', pvBusy: '正在逐个讲解页比较…'},
   en: {text: 'Text', math: 'Formula', img: 'Picture', box: 'Box', arrow: 'Arrow', mask: 'Cover', step: 'Step', page: 'Page', undo: 'Undo', redo: 'Redo', log: 'Changes', exp: 'Export', save: 'Save', saved: 'Saved', dirty: 'Unsaved changes',
     hint: 'Stage: drag from an empty spot to frame items, then drag them together, press Delete, or Ctrl+C / X and Ctrl+V on any page; click selects one, Shift adds, double-click edits a text. Narration and titles on the left: click and type.',
     many: n => `${n} items selected: drag or delete them together`, shape: 'Shape: drag to move, or delete', gl: '3D model: drag to move, or delete', chart: 'Select the whole chart', items: n => `${n} items`, goneN: n => `${n} items deleted; Undo brings them back`, draw: n => `Drag on the stage to draw: ${n}`, newText: 'Double-click to edit this text', newStep: 'Narration of this step.', newPage: 'New page',
@@ -33,10 +37,14 @@ const TX = {
     hist: 'Earlier versions', load: 'Load', loaded: r => `Version ${r} loaded; save to publish it`, conflict: 'Another device saved a newer version', theirs: 'Load the newer one', mine: 'Overwrite with mine', draft: 'Unsaved draft restored', leave: 'There are unsaved changes', saveExit: 'Save and exit', drop: 'Discard', fail: e => 'Could not save: ' + e, up1: 'Uploading the picture…', upFail: e => 'Upload failed: ' + e,
     copy: 'Copy', cut: 'Cut', paste: 'Paste', copied: n => `${n} copied; Ctrl+V pastes them on any page`, cutN: n => `${n} cut; Ctrl+V pastes them on any page`, pasted: n => `${n} pasted`, shot: 'Turning the shapes into a picture…',
     noteHint: 'Annotation mode: the same changes as in edit mode, but none of them is published; they tell the AI assistant what to change, and it clears them when done.', noteOld: 'These annotations were made on an older version of the deck',
-    story: 'History', byNote: 'Changed by annotations', byEdit: 'Edited on the page', before: 'Before', after: 'After', pagesN: n => `${n} page${n > 1 ? 's' : ''}`, asked: 'Annotations', none: '(none)', histFail: e => 'History not recorded: ' + e,
+    story: 'History', byNote: 'AI, after annotations', byEdit: 'Edited on the page', before: 'Before', after: 'After', pagesN: n => `${n} page${n > 1 ? 's' : ''}`, asked: 'Annotations', none: '(none)', histFail: e => 'History not recorded: ' + e,
     k: {move: 'Moved shape', batch: 'Moved / changed together', batchDel: 'Deleted together', text: 'Stage text', math: 'Formula', img: 'Picture', hide: 'Deleted stage item', steps: 'Narration', stepHide: 'Deleted step', add: 'Added step', title: 'Title', page: 'Added page', copy: 'Copied page', pageHide: 'Deleted page', block: 'Added', intro: 'Opening / ending', order: 'Page order'}, all: 'all pages', localNote: 'Local mode: kept in this browser only; “Export” gives doc.json',
     find: 'Find & replace', fFind: 'Find', fRep: 'Replace with', fAll: 'All', fNarr: 'Narration', fStage: 'Stage', fCase: 'Match case', fRepAll: 'Replace all', fRepOne: 'Replace', fN: (n, m) => `${n} found in ${m} text${m > 1 ? 's' : ''}`, fNone: 'Nothing found', fBusy: 'Searching…', fDone: n => `${n} replaced; Undo brings them back`, fTitle: 'Title', fIntro: 'Opening / ending', fPage: n => `page ${n}`, fMore: n => `only the first ${n} are listed`,
-    arrowHint: 'Drag the dots at the two ends to move the start and the tip; with Shift the angle snaps to 15°'},
+    arrowHint: 'Drag the dots at the two ends to move the start and the tip; with Shift the angle snaps to 15°',
+    tNow: n => `Current (${n})`, tNote: 'Annotations', tEdit: 'Edits', notePending: 'Annotations not yet handled', noteRound: 'Annotations', itemsN: n => `${n} item${n > 1 ? 's' : ''}`, moreN: n => `${n} more`, detail: 'Details', stepsN: n => `${n} step${n > 1 ? 's' : ''}`,
+    noNotes: 'No annotations recorded yet', noEdits: 'No changes recorded yet', noteGone: 'The annotations of this round are no longer kept; only their words are left', cur: 'current',
+    pv: 'Preview', pvExit: 'End preview', pvBefore: 'Before', pvAfter: 'After', pvNow: 'Now', pvNote: 'Annotated', pvPlain: 'Plain', pvVer: r => `version ${r}`, pvOf: s => 'Preview: ' + s,
+    pvStep: n => `step ${n}`, pvSpot: (i, m) => `${i} of ${m}`, pvNone: 'this version has no such step', pvSame: 'no difference on the stage or in the narration', pvBusy: 'Comparing step by step…'},
 };
 const el = (tag, o = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(o)) k === 'class' ? e.className = v : k.startsWith('on') ? e[k] = v : v === false || v == null ? 0 : e.setAttribute(k, v === true ? '' : v); e.append(...kids.filter(k => k != null)); return e; };
 const rid = p => p + [...crypto.getRandomValues(new Uint32Array(2))].map(v => v.toString(36)).join('').slice(0, 9);
@@ -78,7 +86,7 @@ export async function openEditor(deck, api, onToggle, opts = {}) {
   const bar = el('div', {class: 'edbar'}), msg = el('div', {class: 'edmsg', role: 'status'});
   let msgT = 0;
   const say = (s, acts = [], keep = false) => { clearTimeout(msgT); msg.textContent = ''; msg.append(el('span', {}, s), ...acts.map(([l, f]) => B('', l, () => { status(); f(); }))); if (!keep) msgT = setTimeout(status, 5000); };
-  const status = () => { clearTimeout(msgT); msg.textContent = tool ? t().draw(t()[tool]) : dirty ? t().dirty : api.local ? t().localNote : NOTE ? t().noteHint : t().hint; const s = bar.querySelector('[data-b=save]'); if (s) { s.disabled = !dirty; bar.querySelector('[data-b=undo]').disabled = !undo.length; bar.querySelector('[data-b=redo]').disabled = !redo.length; bar.querySelector('[data-b=paste]').disabled = !clip; } };
+  const status = () => { clearTimeout(msgT); if (P) { peekMsg(); return; } msg.textContent = tool ? t().draw(t()[tool]) : dirty ? t().dirty : api.local ? t().localNote : NOTE ? t().noteHint : t().hint; const s = bar.querySelector('[data-b=save]'); if (s) { s.disabled = !dirty; bar.querySelector('[data-b=undo]').disabled = !undo.length; bar.querySelector('[data-b=redo]').disabled = !redo.length; bar.querySelector('[data-b=paste]').disabled = !clip; } };
   const file = el('input', {type: 'file', accept: 'image/png,image/jpeg,image/webp', hidden: true, onchange: () => { if (file.files[0]) addImage(file.files[0]); file.value = ''; }});
   function buildToolbar() {
     const x = t(), hasMath = !!(window.MathJax && window.MathJax.tex2svg); bar.textContent = '';
@@ -138,6 +146,7 @@ export async function openEditor(deck, api, onToggle, opts = {}) {
   const blockOf = s => (doc.scenes[s.key] && doc.scenes[s.key].blocks || []).find(b => b.id === s.block);
   const editOf = s => (doc.scenes[s.key] && doc.scenes[s.key].edits || []).find(e => e.id === s.eid);
   const parts = () => S.flatMap(s => s.mate ? [s, s.mate] : [s]);
+  const stamp = (b, v, st) => { if (st.i > 0) b.from = st.uid; if (NOTE && st.i < v.steps.length - 1) b.until = st.uid; return b; };   // from this step on; an annotation only on this step (讲解页)
   // the page at many moments (deck.sweep), computed once per page and language
   const sweeps = new Map(), sweepOf = key => { const vi = deck.VIEW.findIndex(v => v.key === key), id = deck.lang + key; if (vi < 0) return {sweep: [], runs: []}; if (!sweeps.has(id)) sweeps.set(id, deck.sweep(vi)); return sweeps.get(id); };
   // the edit record of a source item, created on first change
@@ -238,7 +247,7 @@ export async function openEditor(deck, api, onToggle, opts = {}) {
     if (!c || !c.items.length) return;
     if (c.wait) { say(t().shot, [], true); try { await c.wait; } catch (e) { say(t().upFail(e.message || e), [], true); return; } status(); }
     const {v, st} = cur(), d = c.key === v.key ? 30 * ++c.n : 0, ids = [];                      // on the same page a little to the side, on another one at the same place
-    commit(() => { const L = list(v.key, 'blocks'); for (const o of c.items) { if (o.type === 'img' && !o.src) continue; const b = {...clone(o), id: rid('b'), x: o.x + d, y: o.y + d}; if (st.i > 0) b.from = st.uid; L.push(b); ids.push(b.id); } }, {dom: false});
+    commit(() => { const L = list(v.key, 'blocks'); for (const o of c.items) { if (o.type === 'img' && !o.src) continue; const b = stamp({...clone(o), id: rid('b'), x: o.x + d, y: o.y + d}, v, st); L.push(b); ids.push(b.id); } }, {dom: false});
     S = ids.map(id => ({block: id, key: v.key})); sel = S.length === 1 ? S[0] : null; buildPop(); say(t().pasted(ids.length));
   }
   const clipButtons = () => [B('', t().copy, () => { if (copy()) say(t().copied(clip.count)); }), B('', t().cut, () => cut())];
@@ -256,7 +265,7 @@ export async function openEditor(deck, api, onToggle, opts = {}) {
         drag.on = true; hov.hidden = true;
         if (drag.mode === 'move') { begin(); drag.G = grip(); } else if (drag.mode === 'size') { begin(); const o = sel.block ? blockOf(sel) : record(sel); settle(o); drag.o = {...o, w0: drag.h.box[2] - drag.h.box[0], x0: drag.h.box[0]}; }
         else if (drag.mode === 'end') { begin(); settle(blockOf(sel)); }
-        else if (drag.mode === 'draw') { begin(); const {v, st} = cur(), b = drag.b = {id: rid('b'), type: tool, c: tool === 'mask' ? undefined : COLORS[1], x: 0, y: 0, w: 0, h: 0}; if (st.i > 0) b.from = st.uid; list(v.key, 'blocks').push(b); drag.key = v.key; }
+        else if (drag.mode === 'draw') { begin(); const {v, st} = cur(), b = drag.b = stamp({id: rid('b'), type: tool, c: tool === 'mask' ? undefined : COLORS[1], x: 0, y: 0, w: 0, h: 0}, v, st); list(v.key, 'blocks').push(b); drag.key = v.key; }
       }
       if (drag.mode === 'draw') {                                                               // the new item is drawn as it is dragged
         const b = drag.b, [x, y] = drag.p, [u, v] = drag.q = b.type === 'arrow' && e.shiftKey ? snap15(drag.p, p) : onStage(p);
@@ -314,6 +323,7 @@ export async function openEditor(deck, api, onToggle, opts = {}) {
   // follows the selected item every frame
   let popOf = null;
   const onFrame = () => {
+    if (P) { shade.hidden = !(P.img && (P.n == null || cur().k + 1 === P.n)); return; }             // a preview: nothing to follow
     if (S.some(s => s.key !== '*' && cur().v.key !== s.key)) select(null);
     const now = parts().map(find).filter(h => h && h.a > .05), h = now.length ? {box: union(now)} : null, vis = !!h, one = sel && (sel.block || (sel.kind === 'text' && !sel.mate && now[0] && now[0].flat)), framing = !!drag && drag.mode === 'frame' && !!drag.q;
     let L = framing ? [...(drag.add ? now : []), ...framed(rect(drag.p, drag.q))] : one ? [] : [...new Set(now)]; if (L.length > 150) L = [{box: union(L)}];        // while framing: what will be selected
@@ -371,7 +381,7 @@ export async function openEditor(deck, api, onToggle, opts = {}) {
   }
 
   function addBlock(o) {
-    const {v, st} = cur(), b = {id: rid('b'), ...o}; if (st.i > 0) b.from = st.uid;
+    const {v, st} = cur(), b = stamp({id: rid('b'), ...o}, v, st);
     if (b.x == null) { const n = (v.ed.blocks || []).length; b.x = 560 + n % 5 * 30; b.y = 420 + n % 5 * 40; }
     commit(() => list(v.key, 'blocks').push(b), {dom: false});
     S = [sel = {block: b.id, key: v.key}]; requestAnimationFrame(() => requestAnimationFrame(() => { if (sel && sel.block === b.id) { buildPop(); const ta = pop.querySelector('textarea'); if (ta) { onFrame(); ta.focus(); ta.select(); } } }));
@@ -569,43 +579,148 @@ export async function openEditor(deck, api, onToggle, opts = {}) {
     }
     return out;
   }
-  async function toggleLog() { if (!log.hidden) { log.hidden = true; return; } toggleFind(false); log.hidden = false; await fillLog(); }
-  async function fillLog() {
-    const x = t(), L = changes(); log.textContent = '';
-    log.append(el('div', {class: 'hd'}, el('b', {}, `${x.log} (${L.length})`), B('', '✕', () => log.hidden = true)));
-    if (!L.length) log.append(el('p', {class: 'note'}, x.noChange));
-    L.forEach(c => log.append(el('div', {class: 'it'}, el('div', {}, el('b', {}, c.k), c.at ? el('span', {class: 'note'}, ' · ' + c.at) : null, c.s ? el('div', {class: 's'}, c.s) : null, c.gone ? el('div', {class: 'gone'}, x.gone) : null),
-      c.key && deck.VIEW.some(v => v.key === c.key) ? B('', x.go, () => deck.jump(deck.firstOf[deck.VIEW.findIndex(v => v.key === c.key)] + 1)) : null, B('', c.del ? x.del : x.restore, () => { select(null); c.undo(); fillLog(); }))));
-    const G = await api.log().catch(() => []);
-    if (G.length) log.append(el('div', {class: 'hd'}, el('b', {}, x.story)));
-    G.forEach(g => log.append(el('div', {class: 'it'}, el('div', {}, el('b', {}, g.by === 'note' ? x.byNote : x.byEdit), el('span', {class: 'note'}, ' · ' + new Date(g.at).toLocaleString() + ' · ' + x.pagesN(g.pages.length)), g.title ? el('div', {class: 's'}, g.title) : null), B('story', x.go, () => showStory(g)))));
-    const H = await api.history().catch(() => []); if (!H.length) return;
-    log.append(el('div', {class: 'hd'}, el('b', {}, x.hist)));
-    H.forEach(h => log.append(el('div', {class: 'it'}, el('div', {}, `#${h.rev} · ${new Date(h.at).toLocaleString()}`), h.rev === base ? null : B('', x.load, async () => { const d = await api.load(h.rev); if (!d) return; commit(() => { doc = {scenes: {}, ...d, rev: base}; }); fillLog(); say(x.loaded(h.rev)); }))));
+  // ---------------------------------------------------------------- preview: another state on the stage, nothing is changed
+  // views: [{label, doc}] (an edit document; doc null = the one being edited) or [{label, pic: true}] (the pictures kept with a spot);
+  // spots: [{key, title, at: [step number per view], pics: [picture per view]}] = the steps (讲解页, numbered as on the counter at the
+  // bottom right) where the views differ. While a preview is on, the stage, the narration and the toolbar cannot be used.
+  const shade = el('img', {class: 'edshade', hidden: true, alt: ''}); stage.append(shade);
+  let P = null;
+  const later = () => new Promise(r => setTimeout(r, 30));
+  const px = c => c ? c.getContext('2d').getImageData(0, 0, c.width, c.height).data : null;
+  const share = (a, b) => { if (!a || !b || a.length !== b.length) return a === b ? 0 : 1; let n = 0; for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 40) n++; return n / (a.length / 4); };       // pixels that changed clearly
+  const stepNo = (key, uid, i) => { const vi = deck.VIEW.findIndex(v => v.key === key); if (vi < 0) return null; const L = deck.VIEW[vi].steps; let j = uid ? L.findIndex(s => s.uid === uid) : -1; if (j < 0) j = i == null ? L.length - 1 : Math.min(i, L.length - 1); return deck.firstOf[vi] + j + 1; };
+  const keysOf = (a, b) => { const A = a.scenes || {}, Bs = b.scenes || {}, PA = a.pages || {}, PB = b.pages || {}, J = JSON.stringify; return [...new Set([...Object.keys(A), ...Object.keys(Bs), ...Object.keys(PA), ...Object.keys(PB)])].filter(k => J(A[k]) !== J(Bs[k]) || J(PA[k]) !== J(PB[k])); };
+  // the steps that look different (stage or narration) between documents A and B, on the pages `keys` (null: all)
+  function spotsOf(A, B, keys, w = 240) {
+    if (keys && !keys.length) return [];
+    // the clock stands still in these pictures; a page that draws something random each time is painted twice, and only a change well above its own noise counts
+    const sa = deck.shots(A, keys, w), sb = deck.shots(B, keys, w), sb2 = deck.shots(B, keys, w), out = [], near = (G, i) => G.length ? G[Math.min(i, G.length - 1)] : null;
+    const same = (q, s, k) => { if (q.t !== s.t) return false; const d = share(px(q.c), px(s.c)); if (d <= .0002) return true; const s2 = sb2[k] && sb2[k].steps[s.i], noise = s2 ? share(px(s.c), px(s2.c)) : 0; return noise > 0 && d <= noise * 2 + .003; };
+    for (const k of new Set([...Object.keys(sb), ...Object.keys(sa)])) {
+      const ga = sa[k] ? sa[k].steps : [], gb = sb[k] ? sb[k].steps : [], title = (sb[k] || sa[k]).title, ua = new Map(ga.map(s => [s.uid, s])), ub = new Set(gb.map(s => s.uid)), seen = new Set();
+      for (const s of gb) { const q = ua.get(s.uid); if (q && same(q, s, k)) continue; const a = q || near(ga, s.i); out.push({key: k, title, uid: s.uid, i: s.i, at: [a ? a.n : null, s.n]}); seen.add(s.n); }
+      for (const q of ga) if (!ub.has(q.uid)) { const b = near(gb, q.i); if (!b || !seen.has(b.n)) { out.push({key: k, title, uid: q.uid, i: q.i, at: [q.n, b ? b.n : null]}); if (b) seen.add(b.n); } }
+    }
+    return out.sort((p, q) => (p.at[1] ?? p.at[0]) - (q.at[1] ?? q.at[0]));
   }
-  // the change history: one entry per saving in edit mode (made here) or per round of annotations (tools/history.mjs)
+  function peek(o) {
+    if (document.activeElement && document.activeElement !== body) document.activeElement.blur();
+    select(null); tool = null; layer.classList.remove('cross'); story.hidden = true;
+    P = {v: o.views.length - 1, s: 0, ...o}; body.classList.add('peeking'); showPeek();
+  }
+  function showPeek() {
+    const V = P.views[P.v], sp = P.spots[P.s]; deck.setDoc(V.doc || doc);
+    P.n = sp ? sp.at[P.v] : null; P.img = V.pic && sp ? sp.pics[P.v] || null : null;
+    if (P.img) shade.src = P.img; else shade.removeAttribute('src');
+    if (P.n) deck.jump(P.n, .9); status();
+  }
+  function unpeek() { if (!P) return; P = null; body.classList.remove('peeking'); shade.hidden = true; shade.removeAttribute('src'); deck.setDoc(doc); status(); }
+  function peekMsg() {
+    const x = t(), sp = P.spots[P.s], V = P.views[P.v]; msg.textContent = '';
+    msg.append(el('b', {}, x.pvOf(P.title)), el('span', {}, sp ? ` · ${sp.title || sp.key} · ${P.n ? x.pvStep(P.n) : x.pvNone}` + (P.spots.length > 1 ? ` · ${x.pvSpot(P.s + 1, P.spots.length)}` : '') : ' · ' + x.pvSame));
+    if (V.pic && sp && !P.img) msg.append(el('span', {class: 'note'}, ' · ' + x.none));
+    msg.append(...P.views.map((V, i) => B('', V.label, () => { P.v = i; showPeek(); }, {class: i === P.v ? 'on' : ''})));
+    if (P.spots.length > 1) msg.append(B('', '‹', () => { P.s = (P.s + P.spots.length - 1) % P.spots.length; showPeek(); }), B('', '›', () => { P.s = (P.s + 1) % P.spots.length; showPeek(); }));
+    if (P.act) msg.append(B('', P.act[0], () => { const f = P.act[1]; unpeek(); f(); }, {class: 'pri'}));
+    msg.append(B('', x.pvExit, unpeek));
+  }
+  async function peekDocs(title, A, Bv, o = {}) {           // two edit documents: compared step by step first
+    unpeek(); say(t().pvBusy, [], true); await later();
+    const a = A.doc || doc, b = Bv.doc || doc, K = keysOf(a, b), spots = spotsOf(a, b, K.includes('*') ? null : K); status();
+    peek({title, views: [A, Bv], spots, ...o});
+  }
+  const minus = fn => {                                      // the document as it would be after fn (a "restore"), without keeping it
+    const keep = JSON.stringify(doc), u = undo.slice(), r = redo.slice(), was = dirty; fn(); const out = doc;
+    doc = JSON.parse(keep); undo = u; redo = r; dirty = was; deck.setDoc(doc); status(); return out;
+  };
+  const peekChange = c => { const x = t(); unpeek(); const before = minus(c.undo); peekDocs(c.k + (c.s ? ' · ' + c.s : ''), {label: x.pvBefore, doc: before}, {label: x.pvAfter, doc: null}, {v: 0, act: [c.del ? x.del : x.restore, () => { select(null); c.undo(); fillLog(); }]}); };
+  // a recorded change: its pictures, step by step (older entries: one picture per page, at its last step)
+  const logSpots = g => (g.pages || []).flatMap(p => (p.steps && p.steps.length ? p.steps : [{before: p.before, after: p.after}]).map(s => { const n = stepNo(p.key, s.uid, s.i); return {key: p.key, title: p.title, at: [n, n, n], pics: [s.before, s.after, null]}; }));
+  const logTitle = g => (g.by === 'note' ? t().byNote : t().byEdit) + ' · ' + new Date(g.at).toLocaleString();
+  const peekLog = (g, s = 0) => { const x = t(); unpeek(); peek({title: logTitle(g), views: [{label: x.pvBefore, pic: true}, {label: x.pvAfter, pic: true}, {label: x.pvNow, doc: null}], spots: logSpots(g), v: 0, s}); };
+  const mainStore = () => NOTE ? opts.log : api.local ? null : api, noteStore = () => NOTE ? api : opts.notes;
+  async function peekNotes(nd, title) {                     // annotations: next to the version they were made on
+    const x = t(), M = mainStore(), plain = nd.of && M ? await M.load(nd.of).catch(() => null) : null;
+    peekDocs(title, {label: x.pvPlain, doc: {scenes: {}, ...(plain || pub || {})}}, {label: x.pvNote, doc: {scenes: {}, ...nd}});
+  }
+  async function peekRound(g, D) {                          // a round of annotations that the AI assistant has handled
+    const N = noteStore(), rev = g.noteRev || Math.max(0, ...(D.NH || []).filter(h => h.at <= g.at).map(h => h.rev)), nd = rev && N ? await N.load(rev).catch(() => null) : null;
+    if (!nd || nd.of == null || !Object.keys(nd.scenes || {}).length) { say(t().noteGone); return; }
+    peekNotes(nd, t().noteRound + ' · ' + new Date(g.at).toLocaleString());
+  }
+
+  // ---------------------------------------------------------------- the change log: current changes, annotations, edits, versions
+  let tab = null, logData = null, fills = 0;
+  async function toggleLog() { if (!log.hidden) { log.hidden = true; return; } toggleFind(false); log.hidden = false; logData = null; await fillLog(); }
+  async function loadLog() {
+    const N = noteStore();
+    const [G, H, NH, ND] = await Promise.all([api.log().catch(() => []), api.history().catch(() => []), N ? N.history().catch(() => []) : [], !NOTE && N ? N.load().catch(() => null) : null]);
+    return {G: G.slice().sort((a, b) => b.at - a.at), H: H.slice().sort((a, b) => b.rev - a.rev), NH, ND};
+  }
+  async function fillLog() {
+    const x = t(), L = changes(), me = ++fills; log.textContent = '';
+    if (!tab) tab = L.length ? 'now' : NOTE ? 'note' : 'edit';
+    log.append(el('div', {class: 'hd'}, el('b', {}, x.log), B('', '✕', () => log.hidden = true)),
+      el('div', {class: 'tabs'}, ...[['now', x.tNow(L.length)], ['note', x.tNote], ['edit', x.tEdit], ['ver', x.hist]].map(([k, l]) => B('', l, () => { tab = k; fillLog(); }, {class: tab === k ? 'on' : ''}))));
+    const add = (...n) => log.append(...n), row = (main, ...btns) => el('div', {class: 'it'}, el('div', {}, ...main), ...btns.filter(Boolean)), when = at => new Date(at).toLocaleString();
+    if (tab === 'now') {
+      if (!L.length) add(el('p', {class: 'note'}, x.noChange));
+      L.forEach(c => add(row([el('b', {}, c.k), c.at ? el('span', {class: 'note'}, ' · ' + c.at) : null, c.s ? el('div', {class: 's'}, c.s) : null, c.gone ? el('div', {class: 'gone'}, x.gone) : null],
+        B('', x.pv, () => peekChange(c)), B('', c.del ? x.del : x.restore, () => { unpeek(); select(null); c.undo(); fillLog(); }))));
+      return;
+    }
+    const D = logData = logData || await loadLog(); if (me !== fills || log.hidden) return;
+    const items = L2 => { const ul = el('ul', {class: 'nl'}, ...L2.slice(0, 3).map(s => el('li', {}, s))); if (L2.length <= 3) return ul; return el('div', {}, ul, el('details', {}, el('summary', {}, x.moreN(L2.length - 3)), el('ul', {class: 'nl'}, ...L2.slice(3).map(s => el('li', {}, s))))); };
+    if (tab === 'note') {
+      const R = D.G.filter(g => g.notes && g.notes.length), pend = D.ND && D.ND.of != null && Object.keys(D.ND.scenes || {}).length ? D.ND : null;
+      if (pend) add(row([el('b', {}, x.notePending), pend.at ? el('span', {class: 'note'}, ' · ' + when(pend.at)) : null], B('', x.pv, () => peekNotes(pend, x.notePending))));
+      if (!R.length && !pend) add(el('p', {class: 'note'}, x.noNotes));
+      R.forEach(g => add(row([el('b', {}, x.noteRound), el('span', {class: 'note'}, ' · ' + when(g.at) + ' · ' + x.itemsN(g.notes.length)), items(g.notes)], B('', x.pv, () => peekRound(g, D)), B('', x.detail, () => showStory(g)))));
+    } else if (tab === 'edit') {
+      if (!D.G.length) add(el('p', {class: 'note'}, x.noEdits));
+      D.G.forEach(g => { const n = logSpots(g).length, steps = g.pages.some(p => p.steps && p.steps.length);
+        add(row([el('b', {}, g.by === 'note' ? x.byNote : x.byEdit), el('span', {class: 'note'}, ' · ' + when(g.at) + ' · ' + (steps ? x.stepsN(n) : x.pagesN(g.pages.length))), g.title ? el('div', {class: 's'}, g.title) : null],
+          n ? B('', x.pv, () => peekLog(g)) : null, B('', x.detail, () => showStory(g)))); });
+    } else {
+      if (!D.H.length) add(el('p', {class: 'note'}, x.noChange));
+      D.H.forEach(h => add(row([`#${h.rev} · ${when(h.at)}`, h.rev === base ? el('span', {class: 'note'}, ' · ' + x.cur) : null],
+        B('', x.pv, async () => { const d = await api.load(h.rev).catch(() => null); if (d) peekDocs(x.pvVer(h.rev), {label: x.pvVer(h.rev), doc: {scenes: {}, ...d}}, {label: x.pvNow, doc: null}, {v: 0, act: h.rev === base ? null : [x.load, () => loadRev(h.rev, d)]}); }),
+        h.rev === base ? null : B('', x.load, async () => { const d = await api.load(h.rev).catch(() => null); if (d) loadRev(h.rev, d); }))));
+    }
+  }
+  const loadRev = (rev, d) => { unpeek(); commit(() => { doc = {scenes: {}, ...clone(d), rev: base}; }); fillLog(); say(t().loaded(rev)); };
+  // the change history: one entry per saving in edit mode (made here) or per round of annotations (tools/history.mjs);
+  // pictures of each step (讲解页) that looks different, before and after
   async function remember(a, b) {
-    const A = a.scenes || {}, Bs = b.scenes || {}, P = a.pages || {}, Q = b.pages || {}, J = JSON.stringify, order = pageOrder(deck.scenes, b);
-    const keys = [...new Set([...Object.keys(A), ...Object.keys(Bs), ...Object.keys(P), ...Object.keys(Q)])].filter(k => J(A[k]) !== J(Bs[k]) || J(P[k]) !== J(Q[k]));
+    const J = JSON.stringify, order = pageOrder(deck.scenes, b), keys = keysOf(a, b);
     if (keys.includes('*')) keys.splice(keys.indexOf('*'), 1, ...(keys.includes(cur().v.key) ? [] : [cur().v.key]));       // on every page: the one on the stage stands for all
     if (!keys.length && J(a.order) === J(b.order) && J(a.intro) === J(b.intro)) return;
     keys.sort((x, y) => order.indexOf(x) - order.indexOf(y)); keys.splice(24);
-    const shoot = d => { deck.setDoc(d, {dom: false}); const o = {}; for (const k of keys) { const v = deck.VIEW.find(v => v.key === k), c = v && deck.picture(k, 960); if (c) o[k] = {c, title: deck.T(v.title), text: [deck.T(v.title), ...v.steps.map(s => deck.T(s.txt))].join('\n')}; } return o; };
-    const before = shoot(a), after = shoot(doc);                                                  // back to what is being edited
-    const up = async q => q ? api.upload(await new Promise(r => q.c.toBlob(r, 'image/webp', .85))) : null;
-    const pages = []; for (const k of keys) { const x = before[k], y = after[k]; if (x || y) pages.push({key: k, title: (y || x).title, before: await up(x), after: await up(y), ...(x && y && x.text === y.text ? {} : {beforeText: x ? x.text : '', afterText: y ? y.text : ''})}); }
+    const spots = spotsOf(a, b, keys).slice(0, 30), texts = d => { const o = deck.shots(d, keys, 8), r = {}; for (const k in o) r[k] = o[k].text; return r; }, ta = texts(a), tb = texts(b);
+    const big = (d, side) => { deck.setDoc(d, {dom: false}); return spots.map(s => { const st = s.at[side] && deck.STEPS[s.at[side] - 1]; return st ? deck.picture(deck.VIEW[st.scene].key, 960, st.i) : null; }); };
+    const A = big(a, 0), Bp = big(b, 1); deck.setDoc(P && P.views[P.v].doc || doc, {dom: false});      // back to what is on the stage
+    const up = async c => c ? api.upload(await new Promise(r => c.toBlob(r, 'image/webp', .85))) : null, pages = [];
+    for (const k of keys) {
+      const S2 = []; for (let j = 0; j < spots.length; j++) if (spots[j].key === k) S2.push({n: spots[j].at[1] ?? spots[j].at[0], i: spots[j].i, uid: spots[j].uid, before: await up(A[j]), after: await up(Bp[j])});
+      const x = ta[k], y = tb[k]; if (!S2.length && x === y) continue;
+      pages.push({key: k, title: (spots.find(s => s.key === k) || {}).title || k, before: S2[0] ? S2[0].before : null, after: S2[0] ? S2[0].after : null, steps: S2, ...(x === y ? {} : {beforeText: x || '', afterText: y || ''})});
+    }
     await api.addLog({by: 'edit', rev: b.rev, title: changes().slice(0, 6).map(c => c.k + (c.s ? ' · ' + c.s : '')).join('；'), pages});
-    if (!log.hidden) fillLog();
+    logData = null; if (!log.hidden) fillLog();
   }
   const story = el('div', {class: 'edstory', hidden: true, role: 'dialog'}); body.append(story);
   function showStory(g) {
-    const x = t(); story.textContent = ''; story.hidden = false;
-    const head = el('div', {class: 'hd'}, el('b', {}, (g.by === 'note' ? x.byNote : x.byEdit) + ' · ' + new Date(g.at).toLocaleString()), B('', '✕', () => story.hidden = true));
-    story.append(head); if (g.title) story.append(el('p', {}, g.title));
+    const x = t(); story.textContent = ''; story.hidden = false; let j = 0;
+    story.append(el('div', {class: 'hd'}, el('b', {}, logTitle(g)), B('', '✕', () => story.hidden = true))); if (g.title) story.append(el('p', {}, g.title));
     if (g.notes && g.notes.length) story.append(el('div', {class: 'asked'}, el('b', {}, x.asked), el('ul', {}, ...g.notes.map(s => el('li', {}, s)))));
     const lines = (s, other, cls) => { const O = new Set(String(other ?? '').split('\n')); return el('div', {class: 'txt'}, ...String(s ?? '').split('\n').filter(Boolean).map(l => el('p', {class: O.has(l) ? '' : cls}, l))); };      // title and narration: red = gone, green = new
-    for (const p of g.pages) story.append(el('div', {class: 'pg'}, el('b', {}, p.title || p.key), el('div', {class: 'two'}, ...[[x.before, p.before], [x.after, p.after]].map(([l, src]) => el('figure', {}, el('figcaption', {}, l), src ? el('img', {src, loading: 'lazy', alt: l}) : el('div', {class: 'none'}, x.none)))),
-      p.beforeText != null || p.afterText != null ? el('div', {class: 'two'}, lines(p.beforeText, p.afterText, 'del'), lines(p.afterText, p.beforeText, 'ins')) : null));
+    const two = (a, b) => el('div', {class: 'two'}, ...[[x.before, a], [x.after, b]].map(([l, src]) => el('figure', {}, el('figcaption', {}, l), src ? el('img', {src, loading: 'lazy', alt: l}) : el('div', {class: 'none'}, x.none))));
+    for (const p of g.pages) {
+      const S2 = p.steps && p.steps.length ? p.steps : [{before: p.before, after: p.after}], box = el('div', {class: 'pg'}, el('b', {}, p.title || p.key));
+      for (const s of S2) { const at = j++, n = stepNo(p.key, s.uid, s.i); box.append(el('div', {class: 'sp'}, el('span', {class: 'note'}, n ? x.pvStep(n) : ''), B('', x.pv, () => peekLog(g, at))), two(s.before, s.after)); }
+      if (p.beforeText != null || p.afterText != null) box.append(el('div', {class: 'two'}, lines(p.beforeText, p.afterText, 'del'), lines(p.afterText, p.beforeText, 'ins')));
+      story.append(box);
+    }
   }
   function exportDoc() { prune(); const a = el('a', {href: URL.createObjectURL(new Blob([JSON.stringify(doc, null, 1)], {type: 'application/json'})), download: 'doc.json'}); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4); }
   let saving = false;
@@ -619,7 +734,7 @@ export async function openEditor(deck, api, onToggle, opts = {}) {
         say(t().conflict, [[t().theirs, () => { undo.push(JSON.stringify(doc)); doc = {scenes: {}, ...newer}; base = doc.rev || 0; select(null); deck.setDoc(doc); dirty = false; api.ls.set(DRAFT, null); status(); }], [t().mine, () => save(newer.rev || 0)]], true);
         return false;
       }
-      base = doc.rev = r.rev; dirty = false; clearTimeout(draftT); api.ls.set(DRAFT, null); deck.setDoc(doc, {dom: false}); status(); say(t().saved);
+      base = doc.rev = r.rev; dirty = false; logData = null; clearTimeout(draftT); api.ls.set(DRAFT, null); deck.setDoc(doc, {dom: false}); status(); say(t().saved);
       const was = saved; saved = clone(doc); if (!NOTE && api.addLog) remember(was, saved).catch(e => say(t().histFail(e.message || e), [], true));
       if (!log.hidden) fillLog(); return true;
     } catch (e) { say(t().fail(e.message || e), [], true); return false; } finally { saving = false; }
@@ -629,6 +744,7 @@ export async function openEditor(deck, api, onToggle, opts = {}) {
   const typing = e => e.target.closest && e.target.closest('input,textarea,select,[contenteditable]');
   const onKey = e => {
     const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase(), stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
+    if (P) { if (e.key === 'Escape') { stop(); unpeek(); } else if (mod && 'szyfhacxvd'.includes(k)) stop(); return; }     // a preview: only looking
     if (mod && k === 's') { stop(); save(); return; }
     if (mod && (k === 'f' || k === 'h') && !e.shiftKey) { stop(); toggleFind(true); return; }
     if (typing(e)) { if (pop.contains(e.target) && !e.isComposing && (e.key === 'Escape' || (e.key === 'Enter' && !e.shiftKey && e.target.tagName === 'TEXTAREA'))) { stop(); e.target.blur(); } return; }
@@ -654,8 +770,10 @@ export async function openEditor(deck, api, onToggle, opts = {}) {
   deck.onBuild = decorate;
 
   function leave(force) {
+    unpeek();
     if (document.activeElement && document.activeElement !== body) document.activeElement.blur();
     if (dirty && force !== true) { say(t().leave, [[t().saveExit, async () => { if (await save()) leave(true); }], [t().drop, async () => { clearTimeout(draftT); api.ls.set(DRAFT, null); doc = await api.load().catch(() => null) || {v: 1, scenes: {}}; dirty = false; leave(true); }]], true); return; }
+    shade.remove();
     deck.editing = false; deck.pageTools = null; close = null; body.classList.remove('editing', 'noting'); story.remove(); draw.hits = null; deck.onBuild = null; deck.onFrames.splice(deck.onFrames.indexOf(onFrame), 1);
     removeEventListener('keydown', onKey, true); removeEventListener('paste', onPaste); removeEventListener('copy', onCopy); removeEventListener('cut', onCopy); [bar, msg, layer, pop, log, fp].forEach(n => n.remove());
     fitObs.disconnect(); removeEventListener('resize', refit); body.style.removeProperty('--edtop'); body.style.removeProperty('--edh');

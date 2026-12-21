@@ -105,7 +105,7 @@ html:not(.js) .app,html:not(.js) .topbar{display:none}
 .edbox{position:absolute;box-sizing:border-box;border:2px solid var(--gold);border-radius:3px;pointer-events:none;outline:1px solid rgba(7,10,16,.8)}.edbox.hov{border:1px dashed rgba(124,196,255,.9)}
 .edbox.thin{border-width:1px;border-style:dashed}
 .edend{position:absolute;z-index:2;width:18px;height:18px;margin:-9px 0 0 -9px;box-sizing:border-box;border-radius:50%;background:var(--gold);border:2px solid var(--bg);box-shadow:0 0 0 1px var(--gold);cursor:grab;pointer-events:auto;touch-action:none}.edend:active{cursor:grabbing}
-.edbar .tbtn.on,.edfind .tbtn.on{border-color:var(--gold);color:var(--gold);font-weight:800}
+.edbar .tbtn.on,.edfind .tbtn.on,.edlog .tbtn.on,.edmsg .tbtn.on{border-color:var(--gold);color:var(--gold);font-weight:800}
 .edfind{position:fixed;z-index:36;top:var(--edtop,62px);left:16px;bottom:16px;width:min(460px,calc(100vw - 32px));box-sizing:border-box;display:flex;flex-direction:column;gap:10px;padding:14px 16px;background:var(--panel);border:1px solid var(--line);border-radius:12px;font-size:14px;color:var(--ink);box-shadow:0 12px 40px rgba(0,0,0,.5)}
 .edfind .hd{display:flex;justify-content:space-between;align-items:center}.edfind .row{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}.edfind label{display:flex;gap:4px;align-items:center;cursor:pointer}
 .edfind input[type=text]{width:100%;box-sizing:border-box;font:15px var(--f-body);color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:7px 10px}.edfind input[type=text]:focus{outline:2px solid var(--gold);outline-offset:-1px}
@@ -118,7 +118,7 @@ html:not(.js) .app,html:not(.js) .topbar{display:none}
 .edpop .row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.edpop .row.foot{justify-content:flex-end}.edpop select{font:13px var(--f-body);color:var(--ink);background:#070A10;border:1px solid var(--line);border-radius:6px;padding:4px 6px}
 .edpop .sw{width:24px;height:24px;border-radius:50%;border:2px solid rgba(7,10,16,.9);box-shadow:0 0 0 1px var(--line);cursor:pointer;padding:0}.edpop .sw:hover{box-shadow:0 0 0 2px var(--gold)}
 .note{font-size:13px;color:var(--dim);line-height:1.5}
-.edlog{position:fixed;z-index:35;top:62px;left:16px;bottom:16px;width:min(420px,calc(100vw - 32px));box-sizing:border-box;overflow-y:auto;overscroll-behavior:contain;padding:14px 16px;background:rgba(12,17,25,.98);border:1px solid var(--line);border-radius:12px;font-size:14px;box-shadow:0 12px 40px rgba(0,0,0,.5)}
+.edlog{position:fixed;z-index:35;top:var(--edtop,62px);left:16px;bottom:16px;width:min(420px,calc(100vw - 32px));box-sizing:border-box;overflow-y:auto;overscroll-behavior:contain;padding:14px 16px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:12px;font-size:14px;box-shadow:0 12px 40px rgba(0,0,0,.5)}
 .edlog .hd{display:flex;justify-content:space-between;align-items:center;padding:8px 0}.edlog .it{display:flex;gap:6px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line)}.edlog .it>div{flex:1;min-width:0}.edlog .s{color:var(--dim);overflow-wrap:anywhere}.edlog .gone{color:#FF8A7A;font-size:13px}
 .editing [contenteditable]{border-radius:6px;outline:1px dashed rgba(150,175,215,.28);outline-offset:6px;cursor:text}.editing [contenteditable]:hover{outline-color:rgba(124,196,255,.9)}.editing [contenteditable]:focus{outline:2px solid var(--gold)}
 .edtools{display:flex;flex-wrap:wrap;gap:6px;opacity:0;transition:opacity .15s}.step.on .edtools,.step:hover .edtools,.edtools:focus-within{opacity:1}.editing .step{opacity:.55}.editing .step.on{opacity:1}
@@ -151,3 +151,9 @@ body.noting .edbar,body.noting .edmsg{--gold:#FF8A7A}body.noting .stage{outline:
 .edstory .none{aspect-ratio:16/9;display:grid;place-items:center;border:1px dashed var(--line);border-radius:6px;color:var(--dim)}
 @media (max-width:860px){.edstory .two{grid-template-columns:1fr}}
 .edstory .txt p{margin:4px 0;line-height:1.5}.edstory .txt .del{color:#FF8A7A;text-decoration:line-through}.edstory .txt .ins{color:#7EE0A1}
+.edlog .tabs{display:flex;flex-wrap:wrap;gap:6px;padding:2px 0 10px}
+.edlog .nl{margin:4px 0 0;padding-left:18px;color:var(--dim);overflow-wrap:anywhere}.edlog details summary{cursor:pointer;color:var(--dim);margin-top:2px}
+.edstory .sp{display:flex;align-items:center;gap:10px;margin-top:10px}
+.edshade{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;z-index:6;pointer-events:none;background:var(--bg)}
+.peeking .edlayer,.peeking .edpop{display:none}.peeking .edbar{pointer-events:none;opacity:.4}.peeking #steps{pointer-events:none}
+.peeking .stage{outline:3px dashed var(--gold);outline-offset:4px}

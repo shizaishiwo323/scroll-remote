@@ -9,7 +9,7 @@
 //   /api/doc       GET: the edit document (?rev=N: an earlier version) · PUT {base, doc}: save, 409 if base is not the latest
 //   /api/history   saved versions · /api/edit → 204 if the edit key is right · /api/asset: POST a picture, GET /api/asset/<id>
 //                  ?layer=note on /api/doc and /api/history: the annotations, a second document that is never shown to viewers
-//   /api/log       GET: the change history (pages before / after) · POST {by, title, notes, pages}: add an entry
+//   /api/log       GET: the change history (steps before / after) · POST {by, title, rev, noteRev, notes, pages: [{key, title, before, after, steps: [{n, i, uid, before, after}]}]}
 //   /content.md    the whole deck as plain text (?lang=, ?from=, ?to=, ?p=, ?shots=1); the front page carries the same text as HTML
 //                  (?p=, ?from=&to= slice it too; ?format=md or Accept: text/markdown returns Markdown)
 //   /ai            reading page for AI assistants: the parts of about 5,000 characters, copy-all-links, download .md
@@ -125,8 +125,9 @@ export class Doc {
       if (!m || typeof m !== "object" || !Array.isArray(m.pages)) return fail(400, "bad entry");
       const at = Date.now(), id = "l:" + String(at).padStart(15, "0") + Math.random().toString(36).slice(2, 6), str = (v, n) => String(v ?? "").slice(0, n);
       const pic = v => typeof v === "string" && /^api\/asset\/[0-9a-f]{24}$/.test(v) ? v : null;
-      const e = {id, at, by: m.by === "note" ? "note" : "edit", title: str(m.title, 300), rev: Number(m.rev) || 0, notes: (Array.isArray(m.notes) ? m.notes : []).slice(0, 300).map(s => str(s, 600)),
-        pages: m.pages.slice(0, 80).map(q => ({key: str(q.key, 200), title: str(q.title, 300), before: pic(q.before), after: pic(q.after), ...(q.beforeText != null || q.afterText != null ? {beforeText: str(q.beforeText, 6000), afterText: str(q.afterText, 6000)} : {})}))};
+      const e = {id, at, by: m.by === "note" ? "note" : "edit", title: str(m.title, 300), rev: Number(m.rev) || 0, noteRev: Number(m.noteRev) || 0, notes: (Array.isArray(m.notes) ? m.notes : []).slice(0, 300).map(s => str(s, 600)),
+        pages: m.pages.slice(0, 80).map(q => ({key: str(q.key, 200), title: str(q.title, 300), before: pic(q.before), after: pic(q.after),
+          steps: (Array.isArray(q.steps) ? q.steps : []).slice(0, 40).map(s => ({n: Number(s.n) || 0, i: Number(s.i) || 0, uid: str(s.uid, 120), before: pic(s.before), after: pic(s.after)})), ...(q.beforeText != null || q.afterText != null ? {beforeText: str(q.beforeText, 6000), afterText: str(q.afterText, 6000)} : {})}))};
       await S.put(id, e); const old = [...(await S.list({prefix: "l:", reverse: true, limit: KEEP_LOG + 50})).keys()].slice(KEEP_LOG); if (old.length) await S.delete(old);
       return json({id});
     }
