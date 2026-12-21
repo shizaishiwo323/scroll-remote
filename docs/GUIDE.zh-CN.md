@@ -66,10 +66,12 @@ npx wrangler secret put EDIT_KEY          # 一串 ≥16 位的随机字符；�
 | 移动、缩放、换颜色、删除 | 拖动（或方向键）；面板里的 A− / A＋ 和色点；Delete |
 | 长段文字 | 自动换行，最宽不超过大屏；拖右下角的小方块可以另定宽度，“自动宽度”恢复。任何元素都不会被拖出大屏 |
 | 一次处理多个 | 在大屏空白处按住鼠标拉一个框，框住的内容可以一起拖动或删除。Shift + 点击加选或去掉一个，Ctrl / ⌘ + A 全选，Esc 取消 |
+| 复制、剪切、粘贴 | Ctrl / ⌘ + C、X、V（D 原地再来一份），或面板和工具栏里的按钮。翻到任何一页都能粘贴：在别的页贴在同样的位置，在同一页稍微错开。文字和公式粘贴后仍然可以改；画出来的图形和 3D 模型粘贴成一张它们所在区域的图片。从别处复制来的文字粘贴后成为一段新文字 |
 | 加内容 | 工具栏：文字、公式（需要 MathJax）、图片（也可直接粘贴）、方框、箭头、遮挡。新内容可以设“从第几步到第几步”出现 |
 | 坐标轴、曲线、柱子、箭头、圆点、3D 模型 | 点在线条或图形上（或框选），可以移动和删除。“选中整张图”会把坐标轴连同刻度、曲线一起选上 |
 | 讲稿、标题 | 左边点开直接打字；每一步和每一页下面有加、删、上移、下移 |
 | 反悔 | 撤销 / 重做；“改动记录”里逐条恢复，或载入最近 40 个历史版本 |
+| 看改了什么 | “改动记录” → “修改历史”：每次保存和每一轮按批注的修改，改过的页面左右对比修改前和修改后；下面是标题和讲稿，红色是删掉的，绿色是新的 |
 
 按“保存”后改动才上线，正在放映的屏幕会自动更新。没保存的改动在本机留草稿。两台设备同时改时，后保存的一方会被提醒，不会悄悄覆盖。
 
@@ -78,6 +80,22 @@ npx wrangler secret put EDIT_KEY          # 一串 ≥16 位的随机字符；�
 **不用 Worker 时。** 用 `python -m http.server` 在本机打开，“编辑”按钮直接可用，改动只存在这个浏览器里。“导出”得到 `doc.json`，放到 `public/` 下就会随网站一起发布。
 
 **场景代码。** 文字用 `d.text`、公式用 `d.math` 画，才能改字；直接调用 `d.g.fillText` 画的字只能移动和删除。一对 `g.save()` 和 `g.restore()` 之间画的内容算一个图形，在它们之外每次描边或填充各算一个（[`shapes.js`](../public/js/shapes.js)）。
+
+### 批注：交给 AI 助手改
+
+“编辑”旁边有“批注”（需要 Worker）。批注模式能做的和编辑模式一模一样，只是大屏多一圈红框；区别在于这里的改动永远不会给观众看到，而是单独存成第二份文档（`/api/doc?layer=note`），表示“我想这样改”。把曲线拖到该在的位置、删掉该删的、在旁边加一段文字写“这里改成红色”，然后保存。
+
+AI 助手照着批注做真正的修改（通常改 `scenes.js`），再清掉批注：
+
+```bash
+node tools/notes.mjs   --url "<链接>" [--shots 目录]          # 逐页列出批注要求（加 --shots 另存现状 | 批注后的图）
+node tools/history.mjs before --url "<链接>"                   # 改之前给每一页拍照
+# … 改 scenes.js，部署 …
+node tools/history.mjs after  --url "<链接>" --title "…" --notes   # 有变化的页面连同批注要求记进修改历史
+node tools/notes.mjs   --url "<链接>" --clear                 # 批注处理完毕
+```
+
+`<链接>` 是打开网站的链接（`VIEWERS_EDIT="1"` 时带 `?k=<VIEW_KEY>` 即可；否则把编辑密钥放进环境变量 `SR_EDIT_KEY`）。编辑模式每次保存会自动记一条修改历史。修改历史保留最近 200 条，图片和上传的图片存在一起。
 
 ### 缩略图栏
 
@@ -121,7 +139,7 @@ npx wrangler secret put ADMIN_KEY         # 输入一串 ≥16 位的随机字�
 ```
 public/            静态页面（engine.js 引擎 · remote.js 遥控与放映 · scenes.js 演示内容 · doc.js 编辑文档与纯文本 · shapes.js 识别画出来的图形 · edit.js / editor.js 编辑器 · overview.js 缩略图栏）
 public/shots/      每一步的截图（tools/shots.mjs 生成）
-tools/             export-text.mjs 导出全文 · shots.mjs 截图 · test.mjs 测试
+tools/             export-text.mjs 导出全文 · shots.mjs 截图 · test.mjs 测试 · notes.mjs 读取和清除批注 · history.mjs 修改历史（site.mjs、annotations.mjs 共用）
 public/vendor/     three.js r170（MIT）
 worker/src/        中继 + 静态资源 + 链接校验 + 编辑文档
 ```

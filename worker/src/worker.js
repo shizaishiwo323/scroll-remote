@@ -8,6 +8,8 @@
 //   /api/admin     ?key=… → 204 if it is the admin key
 //   /api/doc       GET: the edit document (?rev=N: an earlier version) · PUT {base, doc}: save, 409 if base is not the latest
 //   /api/history   saved versions · /api/edit → 204 if the edit key is right · /api/asset: POST a picture, GET /api/asset/<id>
+//                  ?layer=note on /api/doc and /api/history: the annotations, a second document that is never shown to viewers
+//   /api/log       GET: the change history (pages before / after) · POST {by, title, notes, pages}: add an entry
 //   /content.md    the whole deck as plain text (?lang=, ?from=, ?to=); the front page carries the same text as HTML
 //   everything else: static files from ../public. On SCREEN_HOSTS, pages are only served with a valid ?s= token.
 //
@@ -94,23 +96,36 @@ export class Room {
 }
 
 // The edit document, its earlier versions and uploaded pictures. One object per site; the caller has checked the keys.
-const KEEP = 40, MAX_DOC = 1e6, MAX_PIC = 1.5e6, hk = rev => "h:" + String(rev).padStart(8, "0");
+const KEEP = 40, MAX_DOC = 1e6, MAX_PIC = 1.5e6, MAX_LOG = 2e5, KEEP_LOG = 200, hk = rev => "h:" + String(rev).padStart(8, "0");
 const fail = (s, m) => new Response(m, {status: s, headers: {"cache-control": "no-store"}});
 export class Doc {
   constructor(state) { this.state = state; }
   async fetch(req) {
     const u = new URL(req.url), S = this.state.storage, p = u.pathname;
-    if (p === "/doc" && req.method === "GET") { const v = Number(u.searchParams.get("rev")); return json((await S.get(v > 0 ? hk(v) : "doc")) || null, 200, {"x-doc": "1"}); }
+    const L = u.searchParams.get("layer") === "note" ? "n" : "", DK = L ? "note" : "doc", HK = rev => L + hk(rev);      // annotations: keys note, nh:…
+    if (p === "/doc" && req.method === "GET") { const v = Number(u.searchParams.get("rev")); return json((await S.get(v > 0 ? HK(v) : DK)) || null, 200, {"x-doc": "1"}); }
     if (p === "/doc") {                                            // PUT
       const raw = await req.text(); if (raw.length > MAX_DOC) return fail(413, "too large");
       let m; try { m = JSON.parse(raw); } catch (e) { return fail(400, "bad json"); }
       if (!m || !m.doc || typeof m.doc !== "object" || Array.isArray(m.doc)) return fail(400, "bad document");
-      const now = await S.get("doc"), rev = now ? now.rev : 0; if ((Number(m.base) || 0) !== rev) return json({rev}, 409);
-      const doc = {...m.doc, v: 1, rev: rev + 1, at: Date.now()}; await S.put({doc, [hk(doc.rev)]: doc});
-      if (doc.rev > KEEP) await S.delete(hk(doc.rev - KEEP));
+      const now = await S.get(DK), rev = now ? now.rev : 0; if ((Number(m.base) || 0) !== rev) return json({rev}, 409);
+      const doc = {...m.doc, v: 1, rev: rev + 1, at: Date.now()}; await S.put({[DK]: doc, [HK(doc.rev)]: doc});
+      if (doc.rev > KEEP) await S.delete(HK(doc.rev - KEEP));
       return json({rev: doc.rev});
     }
-    if (p === "/history") return json([...(await S.list({prefix: "h:", reverse: true, limit: KEEP})).values()].map(d => ({rev: d.rev, at: d.at})));
+    if (p === "/history") return json([...(await S.list({prefix: L + "h:", reverse: true, limit: KEEP})).values()].map(d => ({rev: d.rev, at: d.at})));
+    if (p === "/log" && req.method === "GET") return json([...(await S.list({prefix: "l:", reverse: true, limit: KEEP_LOG})).values()]);
+    if (p === "/log") {                                            // POST: one entry of the change history; its pictures are assets
+      const raw = await req.text(); if (raw.length > MAX_LOG) return fail(413, "too large");
+      let m; try { m = JSON.parse(raw); } catch (e) { return fail(400, "bad json"); }
+      if (!m || typeof m !== "object" || !Array.isArray(m.pages)) return fail(400, "bad entry");
+      const at = Date.now(), id = "l:" + String(at).padStart(15, "0") + Math.random().toString(36).slice(2, 6), str = (v, n) => String(v ?? "").slice(0, n);
+      const pic = v => typeof v === "string" && /^api\/asset\/[0-9a-f]{24}$/.test(v) ? v : null;
+      const e = {id, at, by: m.by === "note" ? "note" : "edit", title: str(m.title, 300), rev: Number(m.rev) || 0, notes: (Array.isArray(m.notes) ? m.notes : []).slice(0, 300).map(s => str(s, 600)),
+        pages: m.pages.slice(0, 80).map(q => ({key: str(q.key, 200), title: str(q.title, 300), before: pic(q.before), after: pic(q.after), ...(q.beforeText != null || q.afterText != null ? {beforeText: str(q.beforeText, 6000), afterText: str(q.afterText, 6000)} : {})}))};
+      await S.put(id, e); const old = [...(await S.list({prefix: "l:", reverse: true, limit: KEEP_LOG + 50})).keys()].slice(KEEP_LOG); if (old.length) await S.delete(old);
+      return json({id});
+    }
     if (p === "/asset") {                                          // POST
       const type = req.headers.get("content-type") || "", b = new Uint8Array(await req.arrayBuffer());
       if (!/^image\/(png|jpeg|webp)$/.test(type)) return fail(415, "png, jpeg or webp only");
@@ -183,12 +198,12 @@ export default {
     if (u.pathname === "/api/admin") return new Response(null, {status: isAdmin(env, u.searchParams.get("key")) ? 204 : 403, headers: {"cache-control": "no-store"}});
     if (u.pathname === "/api/check") { const s = parseS(u.searchParams.get("s")); return s ? room(s.room).fetch(new Request("https://do/check?tok=" + s.tok)) : new Response(null, {status: 410}); }
     if (u.pathname === "/api/edit") return new Response(null, {status: editor ? 204 : 403, headers: {"cache-control": "no-store"}});
-    const api = /^\/api(\/doc|\/history|\/asset(?:\/[0-9a-f]{24})?)$/.exec(u.pathname);
-    if (api) {                                                     // reading follows the view gate; saving and old versions need the edit key
-      const p = api[1], m = req.method, call = p === "/asset" ? "POST" : p === "/doc" && m === "PUT" ? "PUT" : "GET";
+    const api = /^\/api(\/doc|\/history|\/log|\/asset(?:\/[0-9a-f]{24})?)$/.exec(u.pathname);
+    if (api) {                                                     // reading follows the view gate; saving, old versions, annotations and the change history need the edit key
+      const p = api[1], m = req.method, note = u.searchParams.get("layer") === "note", call = p === "/asset" || (p === "/log" && m === "POST") ? "POST" : p === "/doc" && m === "PUT" ? "PUT" : "GET";
       if (!viewer) return NOPE(); if (!store(env)) return fail(404, "no document store"); if (m !== call) return fail(405, "method not allowed");
-      if ((m !== "GET" || p === "/history" || u.searchParams.has("rev")) && !editor) return fail(403, "forbidden");
-      if (p === "/doc" && m === "GET" && !u.searchParams.has("rev")) return json(await getDoc(env, u), 200, {"x-doc": "1"});
+      if ((m !== "GET" || p === "/history" || p === "/log" || note || u.searchParams.has("rev")) && !editor) return fail(403, "forbidden");
+      if (p === "/doc" && m === "GET" && !note && !u.searchParams.has("rev")) return json(await getDoc(env, u), 200, {"x-doc": "1"});
       return store(env).fetch(new Request("https://do" + p + u.search, m === "GET" ? {} : {method: m, headers: {"content-type": req.headers.get("content-type") || ""}, body: await req.arrayBuffer()}));
     }
     const isPage = u.pathname === "/" || u.pathname.endsWith("/") || u.pathname.endsWith(".html");

@@ -407,12 +407,18 @@ export function createDeck({scenes, i18n, doc}) {
   deck.thumb = (key, canvas, w) => minis.set(canvas, {key, w});
   function paintMini() {
     const [canvas, {key, w}] = minis.entries().next().value; minis.delete(canvas);
-    const v = VIEW.find(v => v.key === key); if (!v || !canvas.isConnected) return;
+    if (canvas.isConnected) drawMini(canvas, key, w);
+  }
+  // the same picture right now, into a new canvas (null: no such page). For the change history (editor.js, tools/history.mjs):
+  // the clock stands still at 6 s, so that a page that did not change gives the same picture. The stage is painted again in the next frame.
+  deck.picture = (key, w = 960) => { const c = document.createElement('canvas'), was = clock; clock = 6; try { return drawMini(c, key, w) ? c : null; } finally { clock = was; } };
+  function drawMini(canvas, key, w) {
+    const v = VIEW.find(v => v.key === key); if (!v) return false;
     mini = mini || makeDraw(document.createElement('canvas').getContext('2d'));
     const g = mini.g, c = g.canvas, i = v.steps.length - 1, st = {...v.steps[i], i}, f = .97, p = progress(st, f); c.width = w * 2; c.height = Math.round(w * 2 * H / W);      // twice the size, then scaled down: thin lines stay visible
     g.imageSmoothingQuality = 'high'; g.fillStyle = BG; g.fillRect(0, 0, c.width, c.height);
     try { if (v.sc.group && v.sc.cam) { show3d(v, p, 0, {az: 0, el: 0, zoom: 1}); rawDraw.call(g, gl, 0, 0, c.width, c.height); } const s = c.width / W; g.setTransform(s, 0, 0, s, 0, 0); show2d(mini, v, st, f, p, s, 0); } catch (e) { console.error('thumbnail', key, e); }
-    canvas.width = w; canvas.height = c.height / 2; const x = canvas.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(c, 0, 0, canvas.width, canvas.height);
+    canvas.width = w; canvas.height = c.height / 2; const x = canvas.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(c, 0, 0, canvas.width, canvas.height); return true;
   }
 
   // ---------- render loop ----------

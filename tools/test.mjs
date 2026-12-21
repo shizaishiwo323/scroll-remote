@@ -73,3 +73,18 @@ test('shapes: many equal dots make one record', () => {
   const P = Array.from({length: 40}, (_, i) => shape(i * 20, i * 7, {w: 8, h: 8})), W = film(10, () => [...P, shape(5, 500, {w: 8, h: 8})]), s = dots(P, .5, W);
   assert.ok(P.every(h => matches(s, h.look, .5))); assert.ok(!matches(s, look(5, 500, {w: 8, h: 8}), .5)); assert.equal(dots(P.slice(0, 5), .5, W), null);
 });
+// ---------- annotations (tools/annotations.mjs) ----------
+import {describeNotes} from './annotations.mjs';
+test('annotations in words: added, moved and deleted items, narration, new pages, order', () => {
+  const base = {scenes: {A: {edits: [{id: 'e1', kind: 'text', src: 'one', dx: 5}]}}};
+  const note = {order: ['乙', 'A', 'p1'], pages: {p1: {title: 'P', steps: [{id: 's', text: 'say'}]}}, scenes: {
+    A: {edits: [{id: 'e1', kind: 'text', src: 'one', dx: 40, dy: -10}, {id: 'e2', kind: 'math', src: 'x^2', hide: true}], steps: [{j: 0, src: 'a0', text: 'new a0'}], blocks: [{id: 'b', type: 'text', x: 100, y: 200, text: '这里改成红色', s: 44}]},
+    乙: {hide: true}}};
+  const L = describeNotes(base, note, k => ({A: 'Page A', 乙: 'B'})[k] || k), by = k => (L.find(p => p.key === k) || {}).items || [];
+  assert.match(L[0].items[0], /^页面顺序改成：「Page A」 → 「P」$/);
+  assert.deepEqual(by('乙'), ['删掉这一页']);
+  assert.ok(by('A').includes('把文字「one」移到原位置偏移 (40, -10) 的地方')); assert.ok(by('A').includes('删掉公式「x^2」'));
+  assert.ok(by('A').includes('把讲稿「a0」改成「new a0」')); assert.ok(by('A').some(s => s.startsWith('加文字「这里改成红色」，左上角 (100, 200)')));
+  assert.match(by('p1')[0], /新加一页，标题「P」，讲稿：「say」/);
+  assert.deepEqual(describeNotes(base, base), []);
+});

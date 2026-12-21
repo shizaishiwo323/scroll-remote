@@ -130,3 +130,15 @@ html:not(.js) .app,html:not(.js) .topbar{display:none}
 .ovln{position:absolute;z-index:2;border-radius:2px;background:#3B8FE0;pointer-events:none}
 .ovgh{position:fixed;z-index:50;width:150px;pointer-events:none;opacity:.9}.ovgh canvas{display:block;width:100%;border-radius:5px;box-shadow:0 0 0 2px #3B8FE0,0 8px 24px rgba(0,0,0,.35)}.ovgh b{position:absolute;top:-10px;right:-10px;min-width:24px;height:24px;box-sizing:border-box;padding:0 6px;border-radius:12px;background:#3B8FE0;color:#fff;font:700 14px/24px var(--f-body);text-align:center}
 .ovrs{position:absolute;top:0;bottom:0;right:-6px;width:11px;cursor:col-resize;touch-action:none;outline:none}.ovrs::after{content:"";position:absolute;top:0;bottom:0;left:4px;width:3px}.ovrs:hover::after,.ovrs:focus-visible::after,.ovrs.on::after{background:#3B8FE0}
+/* annotation mode (edit.js "批注"): red instead of gold, so it is never taken for edit mode */
+#bNote.on{border-color:#FF8A7A;color:#FF8A7A}
+body.noting .edbar,body.noting .edmsg{--gold:#FF8A7A}body.noting .stage{outline:3px dashed #FF8A7A;outline-offset:2px}body.noting .edmsg{color:#FF8A7A}
+/* change history: pages before / after (editor.js showStory) */
+.edstory{position:fixed;z-index:60;inset:3vh 3vw;overflow-y:auto;overscroll-behavior:contain;padding:16px 22px;background:rgba(12,17,25,.99);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 50px rgba(0,0,0,.7);color:var(--ink);font-size:15px}
+.edstory .hd{display:flex;justify-content:space-between;align-items:center;position:sticky;top:-16px;padding:8px 0;background:inherit}
+.edstory .asked{margin:6px 0 14px;padding:10px 14px;border:1px solid #FF8A7A;border-radius:8px}.edstory .asked ul{margin:6px 0 0;padding-left:20px}
+.edstory .pg{padding:12px 0;border-top:1px solid var(--line)}.edstory .two{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:8px}
+.edstory figure{margin:0}.edstory figcaption{margin-bottom:4px;color:var(--dim)}.edstory img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:6px}
+.edstory .none{aspect-ratio:16/9;display:grid;place-items:center;border:1px dashed var(--line);border-radius:6px;color:var(--dim)}
+@media (max-width:860px){.edstory .two{grid-template-columns:1fr}}
+.edstory .txt p{margin:4px 0;line-height:1.5}.edstory .txt .del{color:#FF8A7A;text-decoration:line-through}.edstory .txt .ins{color:#7EE0A1}

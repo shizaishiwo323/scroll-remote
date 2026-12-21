@@ -60,10 +60,12 @@ To do without a second key, give the site a `VIEW_KEY` ([below](#only-for-people
 | Move, resize, recolour, delete | Drag (or arrow keys); A− / A+ and the colour dots in the panel; Delete |
 | Long text | Wraps by itself and is never wider than the stage; the handle at the lower right sets another width, "Auto width" goes back. Nothing can be dragged off the stage |
 | Several items at once | Press on an empty spot of the stage and drag a frame around them, then drag or delete them together. Shift + click adds or removes one, Ctrl / ⌘ + A selects all, Esc none |
+| Copy, cut, paste | Ctrl / ⌘ + C, X, V (D duplicates), or the buttons in the panel and the toolbar. Go to any page and paste: on another page the items land at the same place, on the same page a little to the side. Texts and formulas stay editable; drawn shapes and the 3D model are pasted as one picture of the place they cover. Text copied from elsewhere becomes a new text |
 | Add something | Toolbar: text, formula (needs MathJax), picture (or paste one), box, arrow, cover. Each new item can be limited to a range of steps |
 | Axes, curves, bars, arrows, dots, 3D models | Click on the line or shape (or frame it): they can be moved and deleted. "Select the whole chart" takes an axis with its labels and curves |
 | Narration, titles | Click on the left and type; below each step and page are buttons to add, delete and move |
 | Change your mind | Undo / redo; "Changes" restores single edits or loads one of the last 40 versions |
+| See what changed | "Changes" → "History": every saving and every round of annotations, with each changed page before and after, side by side; titles and narration below them, red = gone, green = new |
 
 Nothing is published until you press "Save"; screens that are presenting then update by themselves. Unsaved work is kept as a draft in the browser. If two devices edit at once, the second one to save is told, not silently overwritten.
 
@@ -72,6 +74,22 @@ Nothing is published until you press "Save"; screens that are presenting then up
 **Without the Worker.** With `python -m http.server` on your own computer the "Edit" button works right away and edits stay in that browser. "Export" gives `doc.json`; put it into `public/` to publish it with the site.
 
 **Scene code.** Draw text with `d.text` and formulas with `d.math`; text painted directly with `d.g.fillText` can be moved and deleted but not rewritten. What is drawn between one `g.save()` and its `g.restore()` counts as one shape, outside of them every stroke or fill is a shape of its own ([`shapes.js`](../public/js/shapes.js)).
+
+### Annotations for an AI assistant
+
+Next to "Edit" there is "Annotate" (with the Worker only). Annotation mode can do exactly what edit mode does, and looks the same with a red frame, but nothing done there is ever shown to viewers: it is kept in a second document (`/api/doc?layer=note`) and says what you want changed. Move a curve where it should be, delete what should go, write "make this red" as a text next to it, then Save.
+
+The assistant turns the annotations into real changes, usually in `scenes.js`, then clears them:
+
+```bash
+node tools/notes.mjs   --url "<link>" [--shots dir]          # the annotations in words, page by page (+ pictures: now | annotated)
+node tools/history.mjs before --url "<link>"                  # pictures of all pages before changing anything
+# … change scenes.js, deploy …
+node tools/history.mjs after  --url "<link>" --title "…" --notes   # the pages that changed go into the history, with the annotations
+node tools/notes.mjs   --url "<link>" --clear               # annotations done
+```
+
+`<link>` is the link that opens the site (`?k=<VIEW_KEY>` with `VIEWERS_EDIT="1"`; otherwise put the edit key into `SR_EDIT_KEY`). Saving in edit mode adds its own entry to the history. The history keeps the last 200 entries; its pictures are stored like uploaded pictures.
 
 ### Page overview
 
@@ -115,7 +133,7 @@ npx wrangler secret put ADMIN_KEY         # enter a random string, ≥16 charact
 ```
 public/            static pages (engine.js · remote.js · scenes.js · doc.js edit document and plain text · shapes.js finds drawn shapes · edit.js / editor.js the editor · overview.js the page overview)
 public/shots/      screenshot of every step (made by tools/shots.mjs)
-tools/             export-text.mjs full text · shots.mjs screenshots · test.mjs tests
+tools/             export-text.mjs full text · shots.mjs screenshots · test.mjs tests · notes.mjs annotations · history.mjs change history (site.mjs, annotations.mjs: shared)
 public/vendor/     three.js r170 (MIT)
 worker/src/        relay + static assets + link validation + edit document
 docs/demo/         the page and scripts that record the README GIFs

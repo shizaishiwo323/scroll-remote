@@ -2,25 +2,34 @@
 // Stage: click selects, a frame drawn from an empty spot selects everything in it, Shift adds; drag moves, double click
 // edits the text, Delete removes. Shapes (axes, curves, bars …, see shapes.js) and a page's 3D model can be moved and
 // removed. New items come from the toolbar or a pasted picture. Narration column: click a sentence or a title and type. Nothing is sent until "Save".
+// Ctrl / ⌘ + C, X, V, D copy, cut, paste and duplicate what is selected on the stage, also onto another page (see copyItems).
+// Annotation mode (opts.note) is the same editor on a second document: nothing done there is shown to viewers, it is what the
+// AI assistant is asked to change. Saving in edit mode adds pictures of the changed pages, before and after, to the change history.
 // Every change goes through commit() / touch(), which mutate a copy of the edit document (format: see doc.js).
-import {pageOrder, movePages, hidePages, clipPages, pastePages, sceneKeys, blockRange, setL, sameSrc, norm, toDyn} from './doc.js';
+import {pageOrder, movePages, hidePages, clipPages, pastePages, sceneKeys, blockRange, setL, sameSrc, norm, toDyn, editText} from './doc.js';
 import {dots, inkDist, matches, signature} from './shapes.js';
 
 const COLORS = ['#EEF2F8', '#F2C14E', '#7CC4FF', '#7EE0A1', '#FF8A7A', '#B794F6', '#8E9AAE'];
 const TX = {
   zh: {text: '文字', math: '公式', img: '图片', box: '方框', arrow: '箭头', mask: '遮挡', step: '讲稿步', page: '新页', undo: '撤销', redo: '重做', log: '改动记录', exp: '导出', save: '保存', saved: '已保存', dirty: '有未保存的改动',
-    hint: '在大屏空白处按住拖动可以框选，再一起拖动或按 Delete 删除；点一下选一个，Shift 加选，双击改字。左边的讲稿和标题直接点开就能改。',
+    hint: '在大屏空白处按住拖动可以框选，再一起拖动、按 Delete 删除，或 Ctrl+C / X 复制剪切后到任何一页 Ctrl+V 粘贴；点一下选一个，Shift 加选，双击改字。左边的讲稿和标题直接点开就能改。',
     many: n => `已选 ${n} 项，可以一起拖动或删除`, shape: '图形：可以拖动移位或删除', gl: '3D 模型：可以拖动移位或删除', chart: '选中整张图', items: n => `${n} 项`, goneN: n => `已删除 ${n} 项，可以撤销`, draw: n => `在大屏上拖出${n}的范围`, newText: '双击改这段文字', newStep: '在这里写这一步的讲稿。', newPage: '新的一页',
     del: '删除', reset: '恢复原样', same: '本页相同文字一起改', dyn: '这段文字里的数字会随动画变化，用 {1} {2} 表示，请保留', from: '从', until: '到', stepN: n => `第 ${n} 步`, auto: '自动宽度',
     addStep: '＋ 下面加一步', delStep: '删除这步', addPage: '＋ 后面加一页', delPage: '删除本页', up: '上移本页', down: '下移本页', undone: '已删除，可以撤销', goneP: n => `已删除 ${n} 页，可以撤销`, last: '至少要留一页', noChange: '还没有改动', restore: '恢复', go: '查看', gone: '原文已变，未生效',
     hist: '历史版本', load: '载入', loaded: r => `已载入第 ${r} 版，保存后生效`, conflict: '别的设备已经保存了新版本', theirs: '载入新版本', mine: '用我的覆盖', draft: '已恢复上次没保存的草稿', leave: '还有改动没保存', saveExit: '保存并退出', drop: '放弃改动', fail: e => '保存失败：' + e, up1: '正在上传图片…', upFail: e => '图片上传失败：' + e,
+    copy: '复制', cut: '剪切', paste: '粘贴', copied: n => `已复制 ${n} 项，到任何一页按 Ctrl+V 粘贴`, cutN: n => `已剪切 ${n} 项，到任何一页按 Ctrl+V 粘贴`, pasted: n => `已粘贴 ${n} 项`, shot: '正在把图形存成图片…',
+    noteHint: '批注模式：在这里做的改动和编辑模式一样，但不会生效，只是给 AI 助手的修改要求。AI 助手照着改完后会清掉批注。', noteOld: '这些批注是在汇报的旧版本上做的',
+    story: '修改历史', byNote: '按批注修改', byEdit: '网页编辑', before: '修改前', after: '修改后', pagesN: n => `${n} 页`, asked: '批注要求', none: '（无）', histFail: e => '修改历史没有记下：' + e,
     k: {move: '移动图形', batch: '批量移动 / 修改', batchDel: '批量删除', text: '改大屏文字', math: '改公式', img: '改图片', hide: '删除大屏内容', steps: '改讲稿', stepHide: '删除讲稿步', add: '新增讲稿步', title: '改标题', page: '新增页面', copy: '复制的页面', pageHide: '删除页面', block: '新增', intro: '改开头 / 结尾', order: '调整页面顺序'}, all: '所有页', localNote: '本机模式：只存在这个浏览器里，用“导出”得到 doc.json'},
   en: {text: 'Text', math: 'Formula', img: 'Picture', box: 'Box', arrow: 'Arrow', mask: 'Cover', step: 'Step', page: 'Page', undo: 'Undo', redo: 'Redo', log: 'Changes', exp: 'Export', save: 'Save', saved: 'Saved', dirty: 'Unsaved changes',
-    hint: 'Stage: drag from an empty spot to frame items, then drag them together or press Delete; click selects one, Shift adds, double-click edits a text. Narration and titles on the left: click and type.',
+    hint: 'Stage: drag from an empty spot to frame items, then drag them together, press Delete, or Ctrl+C / X and Ctrl+V on any page; click selects one, Shift adds, double-click edits a text. Narration and titles on the left: click and type.',
     many: n => `${n} items selected: drag or delete them together`, shape: 'Shape: drag to move, or delete', gl: '3D model: drag to move, or delete', chart: 'Select the whole chart', items: n => `${n} items`, goneN: n => `${n} items deleted; Undo brings them back`, draw: n => `Drag on the stage to draw: ${n}`, newText: 'Double-click to edit this text', newStep: 'Narration of this step.', newPage: 'New page',
     del: 'Delete', reset: 'Restore', same: 'Change all equal texts on this page', dyn: 'Numbers in this text change with the animation; they are written {1} {2}, keep them', from: 'From', until: 'to', stepN: n => `step ${n}`, auto: 'Auto width',
     addStep: '+ Add a step below', delStep: 'Delete step', addPage: '+ Add a page after', delPage: 'Delete page', up: 'Move page up', down: 'Move page down', undone: 'Deleted; Undo brings it back', goneP: n => `${n} page${n > 1 ? 's' : ''} deleted; Undo brings ${n > 1 ? 'them' : 'it'} back`, last: 'At least one page has to stay', noChange: 'No changes yet', restore: 'Restore', go: 'Show', gone: 'source text changed, not applied',
     hist: 'Earlier versions', load: 'Load', loaded: r => `Version ${r} loaded; save to publish it`, conflict: 'Another device saved a newer version', theirs: 'Load the newer one', mine: 'Overwrite with mine', draft: 'Unsaved draft restored', leave: 'There are unsaved changes', saveExit: 'Save and exit', drop: 'Discard', fail: e => 'Could not save: ' + e, up1: 'Uploading the picture…', upFail: e => 'Upload failed: ' + e,
+    copy: 'Copy', cut: 'Cut', paste: 'Paste', copied: n => `${n} copied; Ctrl+V pastes them on any page`, cutN: n => `${n} cut; Ctrl+V pastes them on any page`, pasted: n => `${n} pasted`, shot: 'Turning the shapes into a picture…',
+    noteHint: 'Annotation mode: the same changes as in edit mode, but none of them is published; they tell the AI assistant what to change, and it clears them when done.', noteOld: 'These annotations were made on an older version of the deck',
+    story: 'History', byNote: 'Changed by annotations', byEdit: 'Edited on the page', before: 'Before', after: 'After', pagesN: n => `${n} page${n > 1 ? 's' : ''}`, asked: 'Annotations', none: '(none)', histFail: e => 'History not recorded: ' + e,
     k: {move: 'Moved shape', batch: 'Moved / changed together', batchDel: 'Deleted together', text: 'Stage text', math: 'Formula', img: 'Picture', hide: 'Deleted stage item', steps: 'Narration', stepHide: 'Deleted step', add: 'Added step', title: 'Title', page: 'Added page', copy: 'Copied page', pageHide: 'Deleted page', block: 'Added', intro: 'Opening / ending', order: 'Page order'}, all: 'all pages', localNote: 'Local mode: kept in this browser only; “Export” gives doc.json'},
 };
 const el = (tag, o = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(o)) k === 'class' ? e.className = v : k.startsWith('on') ? e[k] = v : v === false || v == null ? 0 : e.setAttribute(k, v === true ? '' : v); e.append(...kids.filter(k => k != null)); return e; };
@@ -29,20 +38,20 @@ const clone = o => JSON.parse(JSON.stringify(o));
 let close = null;
 export const closeEditor = () => close && close();
 
-export async function openEditor(deck, api, onToggle) {
+export async function openEditor(deck, api, onToggle, opts = {}) {
   if (deck.editing) return;
-  const t = () => TX[deck.lang] || TX.en, stage = deck.stage, {draw} = deck, body = document.body;
-  let doc = clone(deck.doc || {}), base = doc.rev || 0, dirty = false, undo = [], redo = [], tool = null;
-  let S = [], sel = null;                                                                       // selected items; sel = the only one, or null
+  const t = () => TX[deck.lang] || TX.en, stage = deck.stage, {draw} = deck, body = document.body, NOTE = !!opts.note, DRAFT = NOTE ? 'sr-note-draft' : 'sr-draft', pub = deck.doc;
+  let doc = clone(opts.doc || deck.doc || {}), base = doc.rev || 0, dirty = false, undo = [], redo = [], tool = null, saved = clone(doc);      // saved = as last saved, for the change history
+  let S = [], sel = null, clip = null;                                                          // selected items; sel = the only one, or null; clip = what was copied
   doc.v = 1; doc.scenes = doc.scenes || {};
-  deck.editing = true; body.classList.add('editing'); draw.hits = [];
+  deck.editing = true; body.classList.add('editing'); body.classList.toggle('noting', NOTE); draw.hits = [];
 
   // ---------------------------------------------------------------- changing the document
   const cur = () => deck.cur || {v: deck.VIEW[0], st: deck.STEPS[0], k: 0, p: 0};
   const ed = key => doc.scenes[key] = doc.scenes[key] || {};
   const list = (key, name) => { const e = ed(key); return e[name] = e[name] || []; };
   let draftT = 0;
-  const mark = () => { dirty = true; clearTimeout(draftT); draftT = setTimeout(() => api.ls.set('sr-draft', JSON.stringify({base, doc})), 400); status(); };
+  const mark = () => { dirty = true; clearTimeout(draftT); draftT = setTimeout(() => api.ls.set(DRAFT, JSON.stringify({base, doc})), 400); status(); };
   const snap = () => { undo.push(JSON.stringify(doc)); if (undo.length > 100) undo.shift(); redo = []; };
   const touch = () => { deck.setDoc(doc, {dom: false}); mark(); };                             // during a gesture: the caller has called snap()
   const commit = (fn, {dom = true} = {}) => { snap(); fn(); deck.setDoc(doc, {dom}); mark(); };
@@ -63,7 +72,7 @@ export async function openEditor(deck, api, onToggle) {
   const bar = el('div', {class: 'edbar'}), msg = el('div', {class: 'edmsg', role: 'status'});
   let msgT = 0;
   const say = (s, acts = [], keep = false) => { clearTimeout(msgT); msg.textContent = ''; msg.append(el('span', {}, s), ...acts.map(([l, f]) => B('', l, () => { status(); f(); }))); if (!keep) msgT = setTimeout(status, 5000); };
-  const status = () => { clearTimeout(msgT); msg.textContent = tool ? t().draw(t()[tool]) : dirty ? t().dirty : api.local ? t().localNote : t().hint; const s = bar.querySelector('[data-b=save]'); if (s) { s.disabled = !dirty; bar.querySelector('[data-b=undo]').disabled = !undo.length; bar.querySelector('[data-b=redo]').disabled = !redo.length; } };
+  const status = () => { clearTimeout(msgT); msg.textContent = tool ? t().draw(t()[tool]) : dirty ? t().dirty : api.local ? t().localNote : NOTE ? t().noteHint : t().hint; const s = bar.querySelector('[data-b=save]'); if (s) { s.disabled = !dirty; bar.querySelector('[data-b=undo]').disabled = !undo.length; bar.querySelector('[data-b=redo]').disabled = !redo.length; bar.querySelector('[data-b=paste]').disabled = !clip; } };
   const file = el('input', {type: 'file', accept: 'image/png,image/jpeg,image/webp', hidden: true, onchange: () => { if (file.files[0]) addImage(file.files[0]); file.value = ''; }});
   function buildToolbar() {
     const x = t(), hasMath = !!(window.MathJax && window.MathJax.tex2svg); bar.textContent = '';
@@ -71,7 +80,7 @@ export async function openEditor(deck, api, onToggle) {
       el('div', {class: 'grp'}, B('text', '＋ ' + x.text, () => addBlock({type: 'text', text: x.newText, s: 44, w: 0})), hasMath ? B('math', '＋ ' + x.math, () => addBlock({type: 'math', text: 'y = \\frac{a}{b}', s: 56})) : null, B('img', '＋ ' + x.img, () => file.click()),
         ...['box', 'arrow', 'mask'].map(n => B(n, '＋ ' + x[n], () => { tool = tool === n ? null : n; select(null); layer.classList.toggle('cross', !!tool); status(); }))),
       el('div', {class: 'grp'}, B('step', '＋ ' + x.step, () => addStep(cur().k)), B('page', '＋ ' + x.page, () => addPage(cur().v.key))),
-      el('div', {class: 'grp'}, B('undo', x.undo, () => travel(undo, redo)), B('redo', x.redo, () => travel(redo, undo)), B('log', x.log, toggleLog), B('export', x.exp, exportDoc)),
+      el('div', {class: 'grp'}, B('paste', x.paste, () => pasteItems()), B('undo', x.undo, () => travel(undo, redo)), B('redo', x.redo, () => travel(redo, undo)), B('log', x.log, toggleLog), B('export', x.exp, exportDoc)),
       el('div', {class: 'grp'}, B('save', x.save, () => save(), {class: 'pri'})), file);
     status();
   }
@@ -177,6 +186,48 @@ export async function openEditor(deck, api, onToggle) {
     select(null); say(n > 1 ? t().goneN(n) : t().undone, [[t().undo, () => travel(undo, redo)]]);
   }
 
+  // copy, cut, paste. What is selected becomes items added on the web (blocks), so it can be pasted on any page: texts and
+  // formulas stay editable, pictures stay pictures, and the shapes (curves, axes …) and the 3D model become one picture of the
+  // place they cover, taken from the stage as it is now; texts inside that place are part of the picture.
+  const grab = box => new Promise((done, no) => {                                               // a part of the stage, right after a frame was painted
+    const key = cur().v.key, cb = () => {
+      deck.onFrames.splice(deck.onFrames.indexOf(cb), 1); if (cur().v.key !== key) return no(new Error('the page changed'));
+      const [x0, y0, x1, y1] = [Math.max(0, box[0]), Math.max(0, box[1]), Math.min(1920, box[2]), Math.min(1080, box[3])], w = Math.max(1, x1 - x0), h = Math.max(1, y1 - y0);
+      const L = ['gl', 'ov'].map(id => document.getElementById(id)).filter(Boolean), k = Math.min(2, L[L.length - 1].width / 1920), c = document.createElement('canvas'), g = c.getContext('2d'); c.width = Math.round(w * k); c.height = Math.round(h * k);
+      for (const s of L) g.drawImage(s, x0 * s.width / 1920, y0 * s.height / 1080, w * s.width / 1920, h * s.height / 1080, 0, 0, c.width, c.height);
+      c.toBlob(b => b ? done(b) : no(new Error('no picture')), 'image/webp', .92);
+    };
+    deck.onFrames.push(cb);
+  });
+  function copyItems() {
+    const P = parts().map(s => [s, find(s)]).filter(([, h]) => h); if (!P.length) return null;
+    const S1 = P.filter(([s]) => !s.block && solid(s)).map(([, h]) => h), fore = S1.filter(h => area(h) < 1920 * 1080 * .85), S2 = fore.length ? fore : S1, box =      // not the backdrop, unless it is all
+      S2.length ? union(S2).map((v, i) => Math.round(i < 2 ? v - 4 : v + 4)) : null;
+    const inPic = h => box && h.box[0] >= box[0] - 2 && h.box[1] >= box[1] - 2 && h.box[2] <= box[2] + 2 && h.box[3] <= box[3] + 2;
+    const items = [], c = {id: rid('c'), key: cur().v.key, n: 0, items, count: P.length};
+    for (const [s, h] of P) {
+      if (solid(s) && !s.block || inPic(h) && !S2.includes(h)) continue;
+      if (s.block) { const b = blockOf(s); if (!b) continue; const o = clone(b); delete o.id; delete o.from; delete o.until; o.x = Math.round(o.x + (h.ox || 0)); o.y = Math.round(o.y + (h.oy || 0)); items.push(o); continue; }
+      const text = h.e && !h.e.hide ? editText(h.e, h.raw, deck.lang) : h.src, at = {x: Math.round(h.box[0]), y: Math.round(h.box[1])};
+      if (s.kind === 'text') items.push({type: 'text', text, s: Math.round(h.size || 40), c: h.color, w: h.wide ? Math.round(h.wide) + 2 : 0, ...at});
+      else if (s.kind === 'math') items.push({type: 'math', text, s: Math.round(h.size || 40), c: h.color, ...at});
+      else if (s.kind === 'img') items.push({type: 'img', src: h.src, w: Math.round(h.box[2] - h.box[0]), h: Math.round(h.box[3] - h.box[1]), ...at});
+    }
+    if (box) { const it = {type: 'img', x: box[0], y: box[1], w: box[2] - box[0], h: box[3] - box[1]}; items.unshift(it); c.shot = grab(box); c.wait = c.shot.then(b => api.upload(b)).then(src => { it.src = src; }); c.wait.catch(() => {}); }      // below the texts
+    return c;
+  }
+  const MARK = 'scroll-remote:';                                                                 // what the system clipboard holds after a copy here
+  function copy(e) { const c = copyItems(); if (!c) return null; clip = c; if (e && e.clipboardData) { e.preventDefault(); e.clipboardData.setData('text/plain', MARK + c.id); } else if (navigator.clipboard) navigator.clipboard.writeText(MARK + c.id).catch(() => {}); status(); return c; }
+  async function cut(e) { const c = copy(e); if (!c) return; if (c.shot) await c.shot.catch(() => {}); remove(); say(t().cutN(c.count), [[t().undo, () => travel(undo, redo)]]); }
+  async function pasteItems(c = clip) {
+    if (!c || !c.items.length) return;
+    if (c.wait) { say(t().shot, [], true); try { await c.wait; } catch (e) { say(t().upFail(e.message || e), [], true); return; } status(); }
+    const {v, st} = cur(), d = c.key === v.key ? 30 * ++c.n : 0, ids = [];                      // on the same page a little to the side, on another one at the same place
+    commit(() => { const L = list(v.key, 'blocks'); for (const o of c.items) { if (o.type === 'img' && !o.src) continue; const b = {...clone(o), id: rid('b'), x: o.x + d, y: o.y + d}; if (st.i > 0) b.from = st.uid; L.push(b); ids.push(b.id); } }, {dom: false});
+    S = ids.map(id => ({block: id, key: v.key})); sel = S.length === 1 ? S[0] : null; buildPop(); say(t().pasted(ids.length));
+  }
+  const clipButtons = () => [B('', t().copy, () => { if (copy()) say(t().copied(clip.count)); }), B('', t().cut, () => cut())];
+
   // pointer: hover, select, drag, resize, draw
   let drag = null;
   const rect = (a, b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])];
@@ -250,7 +301,7 @@ export async function openEditor(deck, api, onToggle) {
     const simple = !sel || (!sel.block && solid(sel)); pop.classList.toggle('slim', simple);
     if (simple) {                                                                               // several items, a shape or the 3D model: move and delete
       const x = t(), h = sel && find(sel), chart = sel && sel.kind === 'shape' && h && h.box[2] - h.box[0] > 200 && h.box[3] - h.box[1] > 120;
-      pop.append(el('div', {}, sel ? x[sel.kind] : x.many(S.length)), el('div', {class: 'row foot'}, chart ? B('chart', x.chart, () => { const b = h.box; select(framed([b[0] - 150, b[1] - 55, b[2] + 30, b[3] + 120])); }) : null, parts().some(s => !s.block && editOf(s)) ? B('', x.reset, reset) : null, B('', x.del, remove, {class: 'warn'})));
+      pop.append(el('div', {}, sel ? x[sel.kind] : x.many(S.length)), el('div', {class: 'row foot'}, chart ? B('chart', x.chart, () => { const b = h.box; select(framed([b[0] - 150, b[1] - 55, b[2] + 30, b[3] + 120])); }) : null, parts().some(s => !s.block && editOf(s)) ? B('', x.reset, reset) : null, ...clipButtons(), B('', x.del, remove, {class: 'warn'})));
       pop.hidden = false; return;
     }
     const x = t(), b = sel.block && blockOf(sel), e = () => b || editOf(sel), h = find(sel), raw = b ? b.text : sel.raw, type = b ? b.type : sel.kind;
@@ -278,7 +329,7 @@ export async function openEditor(deck, api, onToggle) {
       if (st.length > 1) pop.append(el('div', {class: 'row note'}, x.from, el('select', {onchange: ev => commit(() => { const i = +ev.target.value; if (i) b.from = st[i].uid; else delete b.from; }, {dom: false})}, ...st.map((_, i) => opt(i, i0))),
         x.until, el('select', {onchange: ev => commit(() => { const i = +ev.target.value; if (i < st.length - 1) b.until = st[i].uid; else delete b.until; }, {dom: false})}, ...st.map((_, i) => opt(i, i1)))));
     }
-    pop.append(el('div', {class: 'row foot'}, !b && editOf(sel) ? B('', x.reset, reset) : null, B('', x.del, remove, {class: 'warn'})));
+    pop.append(el('div', {class: 'row foot'}, !b && editOf(sel) ? B('', x.reset, reset) : null, ...clipButtons(), B('', x.del, remove, {class: 'warn'})));
     if (h) pop.hidden = false;
   }
 
@@ -399,9 +450,36 @@ export async function openEditor(deck, api, onToggle) {
     if (!L.length) log.append(el('p', {class: 'note'}, x.noChange));
     L.forEach(c => log.append(el('div', {class: 'it'}, el('div', {}, el('b', {}, c.k), c.at ? el('span', {class: 'note'}, ' · ' + c.at) : null, c.s ? el('div', {class: 's'}, c.s) : null, c.gone ? el('div', {class: 'gone'}, x.gone) : null),
       c.key && deck.VIEW.some(v => v.key === c.key) ? B('', x.go, () => deck.jump(deck.firstOf[deck.VIEW.findIndex(v => v.key === c.key)] + 1)) : null, B('', c.del ? x.del : x.restore, () => { select(null); c.undo(); fillLog(); }))));
+    const G = await api.log().catch(() => []);
+    if (G.length) log.append(el('div', {class: 'hd'}, el('b', {}, x.story)));
+    G.forEach(g => log.append(el('div', {class: 'it'}, el('div', {}, el('b', {}, g.by === 'note' ? x.byNote : x.byEdit), el('span', {class: 'note'}, ' · ' + new Date(g.at).toLocaleString() + ' · ' + x.pagesN(g.pages.length)), g.title ? el('div', {class: 's'}, g.title) : null), B('story', x.go, () => showStory(g)))));
     const H = await api.history().catch(() => []); if (!H.length) return;
     log.append(el('div', {class: 'hd'}, el('b', {}, x.hist)));
     H.forEach(h => log.append(el('div', {class: 'it'}, el('div', {}, `#${h.rev} · ${new Date(h.at).toLocaleString()}`), h.rev === base ? null : B('', x.load, async () => { const d = await api.load(h.rev); if (!d) return; commit(() => { doc = {scenes: {}, ...d, rev: base}; }); fillLog(); say(x.loaded(h.rev)); }))));
+  }
+  // the change history: one entry per saving in edit mode (made here) or per round of annotations (tools/history.mjs)
+  async function remember(a, b) {
+    const A = a.scenes || {}, Bs = b.scenes || {}, P = a.pages || {}, Q = b.pages || {}, J = JSON.stringify, order = pageOrder(deck.scenes, b);
+    const keys = [...new Set([...Object.keys(A), ...Object.keys(Bs), ...Object.keys(P), ...Object.keys(Q)])].filter(k => J(A[k]) !== J(Bs[k]) || J(P[k]) !== J(Q[k]));
+    if (keys.includes('*')) keys.splice(keys.indexOf('*'), 1, ...(keys.includes(cur().v.key) ? [] : [cur().v.key]));       // on every page: the one on the stage stands for all
+    if (!keys.length && J(a.order) === J(b.order) && J(a.intro) === J(b.intro)) return;
+    keys.sort((x, y) => order.indexOf(x) - order.indexOf(y)); keys.splice(24);
+    const shoot = d => { deck.setDoc(d, {dom: false}); const o = {}; for (const k of keys) { const v = deck.VIEW.find(v => v.key === k), c = v && deck.picture(k, 960); if (c) o[k] = {c, title: deck.T(v.title), text: [deck.T(v.title), ...v.steps.map(s => deck.T(s.txt))].join('\n')}; } return o; };
+    const before = shoot(a), after = shoot(doc);                                                  // back to what is being edited
+    const up = async q => q ? api.upload(await new Promise(r => q.c.toBlob(r, 'image/webp', .85))) : null;
+    const pages = []; for (const k of keys) { const x = before[k], y = after[k]; if (x || y) pages.push({key: k, title: (y || x).title, before: await up(x), after: await up(y), ...(x && y && x.text === y.text ? {} : {beforeText: x ? x.text : '', afterText: y ? y.text : ''})}); }
+    await api.addLog({by: 'edit', rev: b.rev, title: changes().slice(0, 6).map(c => c.k + (c.s ? ' · ' + c.s : '')).join('；'), pages});
+    if (!log.hidden) fillLog();
+  }
+  const story = el('div', {class: 'edstory', hidden: true, role: 'dialog'}); body.append(story);
+  function showStory(g) {
+    const x = t(); story.textContent = ''; story.hidden = false;
+    const head = el('div', {class: 'hd'}, el('b', {}, (g.by === 'note' ? x.byNote : x.byEdit) + ' · ' + new Date(g.at).toLocaleString()), B('', '✕', () => story.hidden = true));
+    story.append(head); if (g.title) story.append(el('p', {}, g.title));
+    if (g.notes && g.notes.length) story.append(el('div', {class: 'asked'}, el('b', {}, x.asked), el('ul', {}, ...g.notes.map(s => el('li', {}, s)))));
+    const lines = (s, other, cls) => { const O = new Set(String(other ?? '').split('\n')); return el('div', {class: 'txt'}, ...String(s ?? '').split('\n').filter(Boolean).map(l => el('p', {class: O.has(l) ? '' : cls}, l))); };      // title and narration: red = gone, green = new
+    for (const p of g.pages) story.append(el('div', {class: 'pg'}, el('b', {}, p.title || p.key), el('div', {class: 'two'}, ...[[x.before, p.before], [x.after, p.after]].map(([l, src]) => el('figure', {}, el('figcaption', {}, l), src ? el('img', {src, loading: 'lazy', alt: l}) : el('div', {class: 'none'}, x.none)))),
+      p.beforeText != null || p.afterText != null ? el('div', {class: 'two'}, lines(p.beforeText, p.afterText, 'del'), lines(p.afterText, p.beforeText, 'ins')) : null));
   }
   function exportDoc() { prune(); const a = el('a', {href: URL.createObjectURL(new Blob([JSON.stringify(doc, null, 1)], {type: 'application/json'})), download: 'doc.json'}); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4); }
   let saving = false;
@@ -412,10 +490,12 @@ export async function openEditor(deck, api, onToggle) {
       prune(); const r = await api.save(doc, force ?? base);
       if (r.conflict) {
         const newer = await api.load();
-        say(t().conflict, [[t().theirs, () => { undo.push(JSON.stringify(doc)); doc = {scenes: {}, ...newer}; base = doc.rev || 0; select(null); deck.setDoc(doc); dirty = false; api.ls.set('sr-draft', null); status(); }], [t().mine, () => save(newer.rev || 0)]], true);
+        say(t().conflict, [[t().theirs, () => { undo.push(JSON.stringify(doc)); doc = {scenes: {}, ...newer}; base = doc.rev || 0; select(null); deck.setDoc(doc); dirty = false; api.ls.set(DRAFT, null); status(); }], [t().mine, () => save(newer.rev || 0)]], true);
         return false;
       }
-      base = doc.rev = r.rev; dirty = false; clearTimeout(draftT); api.ls.set('sr-draft', null); deck.setDoc(doc, {dom: false}); status(); say(t().saved); if (!log.hidden) fillLog(); return true;
+      base = doc.rev = r.rev; dirty = false; clearTimeout(draftT); api.ls.set(DRAFT, null); deck.setDoc(doc, {dom: false}); status(); say(t().saved);
+      const was = saved; saved = clone(doc); if (!NOTE && api.addLog) remember(was, saved).catch(e => say(t().histFail(e.message || e), [], true));
+      if (!log.hidden) fillLog(); return true;
     } catch (e) { say(t().fail(e.message || e), [], true); return false; } finally { saving = false; }
   }
 
@@ -428,27 +508,34 @@ export async function openEditor(deck, api, onToggle) {
     if (mod && k === 'z') { stop(); e.shiftKey ? travel(redo, undo) : travel(undo, redo); return; }
     if (mod && k === 'y') { stop(); travel(redo, undo); return; }
     if (mod && k === 'a' && !e.shiftKey) { stop(); select(draw.hits.filter(h => shown(h) && h.scope !== '*')); return; }
+    if (e.key === 'Escape' && !story.hidden) { stop(); story.hidden = true; return; }
     if (e.key === 'Escape' && (tool || S.length)) { stop(); tool = null; layer.classList.remove('cross'); select(null); status(); return; }
     if (!S.length) return;
     if (e.key === 'Delete' || e.key === 'Backspace') { stop(); remove(); return; }
+    if (mod && k === 'd' && !e.shiftKey) { stop(); const c = copyItems(); if (c) pasteItems(c); return; }
     const d = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]}[e.key];
     if (d && !e.target.closest('.bar')) { stop(); if (!e.repeat) snap(); const q = e.shiftKey ? 20 : 2; shift(grip(), d[0] * q, d[1] * q); }
   };
-  const onPaste = e => { if (typing(e)) return; const f = [...(e.clipboardData && e.clipboardData.files || [])].find(f => f.type.startsWith('image/')); if (f) { e.preventDefault(); addImage(f); } };
-  addEventListener('keydown', onKey, true); addEventListener('paste', onPaste);
+  const onPaste = e => {
+    if (typing(e)) return; const D = e.clipboardData, f = [...(D && D.files || [])].find(f => f.type.startsWith('image/')); if (f) { e.preventDefault(); addImage(f); return; }
+    const s = D ? D.getData('text/plain') : ''; if (clip && (!s || s.startsWith(MARK))) { e.preventDefault(); pasteItems(); return; }
+    if (s && s.trim() && !s.startsWith(MARK)) { e.preventDefault(); addBlock({type: 'text', text: s.trim().slice(0, 4000), s: 44, w: 0}); }       // text from elsewhere: a new text
+  };
+  const onCopy = e => { if (typing(e) || !S.length || String(getSelection()).trim()) return; if (e.type === 'cut') cut(e); else if (copy(e)) say(t().copied(clip.count)); };
+  addEventListener('keydown', onKey, true); addEventListener('paste', onPaste); addEventListener('copy', onCopy); addEventListener('cut', onCopy);
   deck.onLang(() => { if (deck.editing && close === leave) { buildToolbar(); select(null); if (!log.hidden) fillLog(); } });
   deck.onBuild = decorate;
 
   function leave(force) {
     if (document.activeElement && document.activeElement !== body) document.activeElement.blur();
-    if (dirty && force !== true) { say(t().leave, [[t().saveExit, async () => { if (await save()) leave(true); }], [t().drop, async () => { clearTimeout(draftT); api.ls.set('sr-draft', null); doc = await api.load().catch(() => null) || {v: 1, scenes: {}}; dirty = false; leave(true); }]], true); return; }
-    deck.editing = false; deck.pageTools = null; close = null; body.classList.remove('editing'); draw.hits = null; deck.onBuild = null; deck.onFrames.splice(deck.onFrames.indexOf(onFrame), 1);
-    removeEventListener('keydown', onKey, true); removeEventListener('paste', onPaste); [bar, msg, layer, pop, log].forEach(n => n.remove());
+    if (dirty && force !== true) { say(t().leave, [[t().saveExit, async () => { if (await save()) leave(true); }], [t().drop, async () => { clearTimeout(draftT); api.ls.set(DRAFT, null); doc = await api.load().catch(() => null) || {v: 1, scenes: {}}; dirty = false; leave(true); }]], true); return; }
+    deck.editing = false; deck.pageTools = null; close = null; body.classList.remove('editing', 'noting'); story.remove(); draw.hits = null; deck.onBuild = null; deck.onFrames.splice(deck.onFrames.indexOf(onFrame), 1);
+    removeEventListener('keydown', onKey, true); removeEventListener('paste', onPaste); removeEventListener('copy', onCopy); removeEventListener('cut', onCopy); [bar, msg, layer, pop, log].forEach(n => n.remove());
     INTRO.forEach(id => { const n = document.getElementById(id); n.removeAttribute('contenteditable'); n.onfocus = n.onblur = n.onkeydown = null; });
-    deck.setDoc(doc); onToggle && onToggle();
+    deck.setDoc(NOTE ? pub : doc); onToggle && onToggle();
   }
   close = leave;
 
-  let restored = false; try { const d = JSON.parse(api.ls.get('sr-draft') || 'null'); if (d && d.doc) { doc = d.doc; base = d.base || 0; doc.scenes = doc.scenes || {}; dirty = restored = true; } } catch (e) {}
-  buildToolbar(); deck.setDoc(doc); if (restored) say(t().draft);
+  let restored = false; try { const d = JSON.parse(api.ls.get(DRAFT) || 'null'); if (d && d.doc) { doc = d.doc; base = d.base || 0; doc.scenes = doc.scenes || {}; dirty = restored = true; } } catch (e) {}
+  buildToolbar(); deck.setDoc(doc); if (restored) say(t().draft); else if (NOTE && doc.of != null && doc.of !== (pub && pub.rev || 0) && Object.keys(doc.scenes || {}).length) say(t().noteOld, [], true);
 }
