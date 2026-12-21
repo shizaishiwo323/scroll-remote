@@ -3,10 +3,12 @@
 // edits the text, Delete removes. Shapes (axes, curves, bars …, see shapes.js) and a page's 3D model can be moved and
 // removed. New items come from the toolbar or a pasted picture. Narration column: click a sentence or a title and type. Nothing is sent until "Save".
 // Ctrl / ⌘ + C, X, V, D copy, cut, paste and duplicate what is selected on the stage, also onto another page (see copyItems).
+// An arrow is drawn as it is dragged; once selected, the dots at its two ends move its start and its tip.
+// "Find & replace" (Ctrl / ⌘ + F or H) searches the narration (steps, titles, opening), the stage (texts and formulas of all pages) or both.
 // Annotation mode (opts.note) is the same editor on a second document: nothing done there is shown to viewers, it is what the
 // AI assistant is asked to change. Saving in edit mode adds pictures of the changed pages, before and after, to the change history.
 // Every change goes through commit() / touch(), which mutate a copy of the edit document (format: see doc.js).
-import {pageOrder, movePages, hidePages, clipPages, pastePages, sceneKeys, blockRange, setL, sameSrc, norm, toDyn, editText} from './doc.js';
+import {pageOrder, movePages, hidePages, clipPages, pastePages, sceneKeys, blockRange, setL, sameSrc, norm, toDyn, editText, findEdit} from './doc.js';
 import {dots, inkDist, matches, signature} from './shapes.js';
 
 const COLORS = ['#EEF2F8', '#F2C14E', '#7CC4FF', '#7EE0A1', '#FF8A7A', '#B794F6', '#8E9AAE'];
@@ -20,7 +22,9 @@ const TX = {
     copy: '复制', cut: '剪切', paste: '粘贴', copied: n => `已复制 ${n} 项，到任何一页按 Ctrl+V 粘贴`, cutN: n => `已剪切 ${n} 项，到任何一页按 Ctrl+V 粘贴`, pasted: n => `已粘贴 ${n} 项`, shot: '正在把图形存成图片…',
     noteHint: '批注模式：在这里做的改动和编辑模式一样，但不会生效，只是给 AI 助手的修改要求。AI 助手照着改完后会清掉批注。', noteOld: '这些批注是在汇报的旧版本上做的',
     story: '修改历史', byNote: '按批注修改', byEdit: '网页编辑', before: '修改前', after: '修改后', pagesN: n => `${n} 页`, asked: '批注要求', none: '（无）', histFail: e => '修改历史没有记下：' + e,
-    k: {move: '移动图形', batch: '批量移动 / 修改', batchDel: '批量删除', text: '改大屏文字', math: '改公式', img: '改图片', hide: '删除大屏内容', steps: '改讲稿', stepHide: '删除讲稿步', add: '新增讲稿步', title: '改标题', page: '新增页面', copy: '复制的页面', pageHide: '删除页面', block: '新增', intro: '改开头 / 结尾', order: '调整页面顺序'}, all: '所有页', localNote: '本机模式：只存在这个浏览器里，用“导出”得到 doc.json'},
+    k: {move: '移动图形', batch: '批量移动 / 修改', batchDel: '批量删除', text: '改大屏文字', math: '改公式', img: '改图片', hide: '删除大屏内容', steps: '改讲稿', stepHide: '删除讲稿步', add: '新增讲稿步', title: '改标题', page: '新增页面', copy: '复制的页面', pageHide: '删除页面', block: '新增', intro: '改开头 / 结尾', order: '调整页面顺序'}, all: '所有页', localNote: '本机模式：只存在这个浏览器里，用“导出”得到 doc.json',
+    find: '查找替换', fFind: '查找', fRep: '替换为', fAll: '全部', fNarr: '讲稿', fStage: '放映屏', fCase: '区分大小写', fRepAll: '全部替换', fRepOne: '替换', fN: (n, m) => `${n} 处，在 ${m} 段文字里`, fNone: '没有找到', fBusy: '正在查找…', fDone: n => `已替换 ${n} 处，可以撤销`, fTitle: '标题', fIntro: '开头 / 结尾', fPage: n => `第 ${n} 页`, fMore: n => `只列出前 ${n} 段`,
+    arrowHint: '拖动箭头两端的圆点可以改起点和终点，按住 Shift 拖动时按 15° 取整'},
   en: {text: 'Text', math: 'Formula', img: 'Picture', box: 'Box', arrow: 'Arrow', mask: 'Cover', step: 'Step', page: 'Page', undo: 'Undo', redo: 'Redo', log: 'Changes', exp: 'Export', save: 'Save', saved: 'Saved', dirty: 'Unsaved changes',
     hint: 'Stage: drag from an empty spot to frame items, then drag them together, press Delete, or Ctrl+C / X and Ctrl+V on any page; click selects one, Shift adds, double-click edits a text. Narration and titles on the left: click and type.',
     many: n => `${n} items selected: drag or delete them together`, shape: 'Shape: drag to move, or delete', gl: '3D model: drag to move, or delete', chart: 'Select the whole chart', items: n => `${n} items`, goneN: n => `${n} items deleted; Undo brings them back`, draw: n => `Drag on the stage to draw: ${n}`, newText: 'Double-click to edit this text', newStep: 'Narration of this step.', newPage: 'New page',
@@ -30,7 +34,9 @@ const TX = {
     copy: 'Copy', cut: 'Cut', paste: 'Paste', copied: n => `${n} copied; Ctrl+V pastes them on any page`, cutN: n => `${n} cut; Ctrl+V pastes them on any page`, pasted: n => `${n} pasted`, shot: 'Turning the shapes into a picture…',
     noteHint: 'Annotation mode: the same changes as in edit mode, but none of them is published; they tell the AI assistant what to change, and it clears them when done.', noteOld: 'These annotations were made on an older version of the deck',
     story: 'History', byNote: 'Changed by annotations', byEdit: 'Edited on the page', before: 'Before', after: 'After', pagesN: n => `${n} page${n > 1 ? 's' : ''}`, asked: 'Annotations', none: '(none)', histFail: e => 'History not recorded: ' + e,
-    k: {move: 'Moved shape', batch: 'Moved / changed together', batchDel: 'Deleted together', text: 'Stage text', math: 'Formula', img: 'Picture', hide: 'Deleted stage item', steps: 'Narration', stepHide: 'Deleted step', add: 'Added step', title: 'Title', page: 'Added page', copy: 'Copied page', pageHide: 'Deleted page', block: 'Added', intro: 'Opening / ending', order: 'Page order'}, all: 'all pages', localNote: 'Local mode: kept in this browser only; “Export” gives doc.json'},
+    k: {move: 'Moved shape', batch: 'Moved / changed together', batchDel: 'Deleted together', text: 'Stage text', math: 'Formula', img: 'Picture', hide: 'Deleted stage item', steps: 'Narration', stepHide: 'Deleted step', add: 'Added step', title: 'Title', page: 'Added page', copy: 'Copied page', pageHide: 'Deleted page', block: 'Added', intro: 'Opening / ending', order: 'Page order'}, all: 'all pages', localNote: 'Local mode: kept in this browser only; “Export” gives doc.json',
+    find: 'Find & replace', fFind: 'Find', fRep: 'Replace with', fAll: 'All', fNarr: 'Narration', fStage: 'Stage', fCase: 'Match case', fRepAll: 'Replace all', fRepOne: 'Replace', fN: (n, m) => `${n} found in ${m} text${m > 1 ? 's' : ''}`, fNone: 'Nothing found', fBusy: 'Searching…', fDone: n => `${n} replaced; Undo brings them back`, fTitle: 'Title', fIntro: 'Opening / ending', fPage: n => `page ${n}`, fMore: n => `only the first ${n} are listed`,
+    arrowHint: 'Drag the dots at the two ends to move the start and the tip; with Shift the angle snaps to 15°'},
 };
 const el = (tag, o = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(o)) k === 'class' ? e.className = v : k.startsWith('on') ? e[k] = v : v === false || v == null ? 0 : e.setAttribute(k, v === true ? '' : v); e.append(...kids.filter(k => k != null)); return e; };
 const rid = p => p + [...crypto.getRandomValues(new Uint32Array(2))].map(v => v.toString(36)).join('').slice(0, 9);
@@ -55,7 +61,7 @@ export async function openEditor(deck, api, onToggle, opts = {}) {
   const snap = () => { undo.push(JSON.stringify(doc)); if (undo.length > 100) undo.shift(); redo = []; };
   const touch = () => { deck.setDoc(doc, {dom: false}); mark(); };                             // during a gesture: the caller has called snap()
   const commit = (fn, {dom = true} = {}) => { snap(); fn(); deck.setDoc(doc, {dom}); mark(); };
-  const travel = (a, b) => { if (!a.length) return; b.push(JSON.stringify(doc)); doc = JSON.parse(a.pop()); select(null); deck.setDoc(doc); mark(); };
+  const travel = (a, b) => { if (!a.length) return; b.push(JSON.stringify(doc)); doc = JSON.parse(a.pop()); select(null); deck.setDoc(doc); mark(); if (!fp.hidden) runFind(); };
   const prune = () => {                                                                         // drop edits that change nothing
     for (const [k, e] of Object.entries(doc.scenes)) {
       if (e.edits) e.edits = e.edits.filter(x => x.hide || x.text != null || x.dx || x.dy || x.w || (x.k && x.k !== 1) || x.c);
@@ -67,7 +73,7 @@ export async function openEditor(deck, api, onToggle, opts = {}) {
 
   // ---------------------------------------------------------------- toolbar, message line, overlay
   const layer = el('div', {class: 'edlayer'}), hov = el('div', {class: 'edbox hov', hidden: true}), box = el('div', {class: 'edbox', hidden: true}, el('i')), pop = el('div', {class: 'edpop', hidden: true}), log = el('div', {class: 'edlog', hidden: true});
-  const marks = el('div', {}); layer.append(hov, marks, box); stage.append(layer);
+  const marks = el('div', {}), ends = [0, 1].map(i => el('b', {class: 'edend', hidden: true, 'data-end': i})); layer.append(hov, marks, box, ...ends); stage.append(layer);
   const B = (name, label, onclick, o = {}) => el('button', {type: 'button', class: 'tbtn ' + (o.class || ''), onclick, title: o.title, 'data-b': name}, label);
   const bar = el('div', {class: 'edbar'}), msg = el('div', {class: 'edmsg', role: 'status'});
   let msgT = 0;
@@ -80,19 +86,28 @@ export async function openEditor(deck, api, onToggle, opts = {}) {
       el('div', {class: 'grp'}, B('text', '＋ ' + x.text, () => addBlock({type: 'text', text: x.newText, s: 44, w: 0})), hasMath ? B('math', '＋ ' + x.math, () => addBlock({type: 'math', text: 'y = \\frac{a}{b}', s: 56})) : null, B('img', '＋ ' + x.img, () => file.click()),
         ...['box', 'arrow', 'mask'].map(n => B(n, '＋ ' + x[n], () => { tool = tool === n ? null : n; select(null); layer.classList.toggle('cross', !!tool); status(); }))),
       el('div', {class: 'grp'}, B('step', '＋ ' + x.step, () => addStep(cur().k)), B('page', '＋ ' + x.page, () => addPage(cur().v.key))),
-      el('div', {class: 'grp'}, B('paste', x.paste, () => pasteItems()), B('undo', x.undo, () => travel(undo, redo)), B('redo', x.redo, () => travel(redo, undo)), B('log', x.log, toggleLog), B('export', x.exp, exportDoc)),
+      el('div', {class: 'grp'}, B('paste', x.paste, () => pasteItems()), B('undo', x.undo, () => travel(undo, redo)), B('redo', x.redo, () => travel(redo, undo)), B('find', x.find, () => toggleFind()), B('log', x.log, toggleLog), B('export', x.exp, exportDoc)),
       el('div', {class: 'grp'}, B('save', x.save, () => save(), {class: 'pri'})), file);
     status();
   }
   stage.before(bar, msg); body.append(pop, log);
+  // the toolbar starts below the buttons at the top right (their size depends on the theme), and the stage takes the height that is left
+  const topbar = document.querySelector('.topbar'), tline = stage.parentNode.querySelector('.timeline'); let msgH = 0;
+  const fit = () => {
+    if (!deck.editing) return; const r = topbar && topbar.getBoundingClientRect(), top = Math.ceil(r && r.height ? r.bottom + 10 : 60); msgH = Math.max(msgH, msg.offsetHeight);
+    body.style.setProperty('--edtop', top + 'px'); body.style.setProperty('--edh', Math.max(200, innerHeight - top - bar.offsetHeight - msgH - (tline ? tline.offsetHeight : 0) - 3 * 8 - 16) + 'px');
+  };
+  const refit = () => { msgH = 0; fit(); }, fitObs = new ResizeObserver(fit); [topbar, bar, msg, tline].filter(Boolean).forEach(n => fitObs.observe(n)); addEventListener('resize', refit);
 
   // ---------------------------------------------------------------- stage items
   const onStage = ([x, y]) => [Math.max(0, Math.min(1920, x)), Math.max(0, Math.min(1080, y))], unit = e => { const r = stage.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * 1920, (e.clientY - r.top) / r.height * 1080]; };
   const near = (a, b, d = 14) => Math.abs(a[0] - b[0]) < d && Math.abs(a[1] - b[1]) < d;
   const solid = h => h.kind === 'shape' || h.kind === 'gl', shown = h => h.a > (solid(h) ? .06 : .25), inBox = ([x, y], b, d = 6) => x > b[0] - d && x < b[2] + d && y > b[1] - d && y < b[3] + d;
   const area = h => (h.box[2] - h.box[0] + 12) * (h.box[3] - h.box[1] + 12), small = (a, b) => area(a) - area(b);
-  const pickAt = p => {                                                                         // what is drawn right here: the closest line, then the smallest item
-    const c = draw.hits.filter(h => shown(h) && inBox(p, h.box)).map(h => [h, solid(h) ? h.ink ? Math.round(inkDist(h, ...p) / 3) : Infinity : 0]).filter(q => q[1] < Infinity);
+  const arrowOf = h => h && h.b && h.b.type === 'arrow' ? [h.b.x + (h.ox || 0), h.b.y + (h.oy || 0), h.b.w, h.b.h] : null;       // start x, y and the way to the tip, as drawn
+  const offLine = (h, [x, y]) => { const [ax, ay, dx, dy] = arrowOf(h), t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(x - ax - t * dx, y - ay - t * dy); };
+  const pickAt = p => {                                                                         // what is drawn right here: the closest line, then the smallest item; an arrow only near its line
+    const c = draw.hits.filter(h => shown(h) && inBox(p, h.box)).map(h => [h, solid(h) ? h.ink ? Math.round(inkDist(h, ...p) / 3) : Infinity : arrowOf(h) ? offLine(h, p) < 24 ? 0 : Infinity : 0]).filter(q => q[1] < Infinity);
     return c.length ? c.sort((a, b) => a[1] - b[1] || small(a[0], b[0]))[0][0] : null;
   };
   const around = p => draw.hits.filter(h => solid(h) && shown(h) && inBox(p, h.box, 0) && area(h) < 1920 * 1080 * .85).sort(small)[0] || null;       // inside an axis, between its lines
@@ -232,12 +247,28 @@ export async function openEditor(deck, api, onToggle, opts = {}) {
   let drag = null;
   const rect = (a, b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])];
   const onSel = p => parts().some(s => { const h = find(s); return h && inBox(p, h.box); });        // inside something that is selected
+  const snap15 = (f, p) => { const dx = p[0] - f[0], dy = p[1] - f[1], r = Math.hypot(dx, dy), a = Math.round(Math.atan2(dy, dx) / (Math.PI / 12)) * Math.PI / 12; return onStage([f[0] + r * Math.cos(a), f[1] + r * Math.sin(a)]); };
   layer.onpointermove = e => {
     const p = unit(e);
     if (drag) {
       const dx = p[0] - drag.p[0], dy = p[1] - drag.p[1]; if (!drag.on && Math.hypot(dx, dy) < 5) return;
-      if (!drag.on) { drag.on = true; hov.hidden = true; if (drag.mode === 'move') { begin(); drag.G = grip(); } else if (drag.mode === 'size') { begin(); const o = sel.block ? blockOf(sel) : record(sel); settle(o); drag.o = {...o, w0: drag.h.box[2] - drag.h.box[0], x0: drag.h.box[0]}; } }
-      if (drag.mode === 'draw' || drag.mode === 'frame') { drag.q = onStage(p); place(hov, rect(drag.p, drag.q)); return; }
+      if (!drag.on) {
+        drag.on = true; hov.hidden = true;
+        if (drag.mode === 'move') { begin(); drag.G = grip(); } else if (drag.mode === 'size') { begin(); const o = sel.block ? blockOf(sel) : record(sel); settle(o); drag.o = {...o, w0: drag.h.box[2] - drag.h.box[0], x0: drag.h.box[0]}; }
+        else if (drag.mode === 'end') { begin(); settle(blockOf(sel)); }
+        else if (drag.mode === 'draw') { begin(); const {v, st} = cur(), b = drag.b = {id: rid('b'), type: tool, c: tool === 'mask' ? undefined : COLORS[1], x: 0, y: 0, w: 0, h: 0}; if (st.i > 0) b.from = st.uid; list(v.key, 'blocks').push(b); drag.key = v.key; }
+      }
+      if (drag.mode === 'draw') {                                                               // the new item is drawn as it is dragged
+        const b = drag.b, [x, y] = drag.p, [u, v] = drag.q = b.type === 'arrow' && e.shiftKey ? snap15(drag.p, p) : onStage(p);
+        Object.assign(b, b.type === 'arrow' ? {x, y, w: u - x, h: v - y} : {x: Math.min(x, u), y: Math.min(y, v), w: Math.abs(u - x), h: Math.abs(v - y)}); for (const k of ['x', 'y', 'w', 'h']) b[k] = Math.round(b[k]);
+        touch(); return;
+      }
+      if (drag.mode === 'end') {                                                                // one end of an arrow; the other one stays
+        const b = blockOf(sel); if (!b) return; const tip = drag.end === 1, fixed = tip ? [b.x, b.y] : [b.x + b.w, b.y + b.h], [u, v] = e.shiftKey ? snap15(fixed, p) : onStage(p);
+        if (tip) { b.w = Math.round(u - b.x); b.h = Math.round(v - b.y); } else { b.x = Math.round(u); b.y = Math.round(v); b.w = Math.round(fixed[0] - b.x); b.h = Math.round(fixed[1] - b.y); }
+        touch(); return;
+      }
+      if (drag.mode === 'frame') { drag.q = onStage(p); place(hov, rect(drag.p, drag.q)); return; }
       if (drag.mode === 'size') {
         const b = sel.block ? blockOf(sel) : record(sel), o = drag.o, w = Math.round(Math.max(120, Math.min(1920 - o.x0, o.w0 + dx)));
         if (!sel.block) { b.w = w; b.dx = Math.round((o.dx || 0) + (w - o.w0) * ({center: .5, right: 1}[drag.h.al] || 0)); touch(); return; }       // the left edge stays
@@ -251,7 +282,8 @@ export async function openEditor(deck, api, onToggle, opts = {}) {
   layer.onpointerdown = e => {
     e.stopPropagation(); if (e.button) return; e.preventDefault(); if (document.activeElement && document.activeElement !== body) document.activeElement.blur();
     layer.setPointerCapture(e.pointerId); const p = unit(e), add = e.shiftKey || e.ctrlKey || e.metaKey;
-    if (tool) { drag = {mode: 'draw', p}; return; }
+    if (tool) { drag = {mode: 'draw', p: onStage(p)}; return; }
+    if (e.target.classList.contains('edend') && sel && sel.block) { drag = {mode: 'end', p, end: +e.target.dataset.end}; return; }
     if (e.target.tagName === 'I' && sel) { drag = {mode: 'size', p, h: find(sel)}; return; }
     const h = pickAt(p), own = parts().some(s => { const q = !solid(s) && find(s); return q && inBox(p, q.box, 0); });       // a selected text or picture lies on top of others
     if (add) { if (h) select(h, true); else drag = {mode: 'frame', p, add}; return; }
@@ -262,10 +294,14 @@ export async function openEditor(deck, api, onToggle, opts = {}) {
   layer.onpointerup = layer.onpointercancel = e => {
     const D = drag; drag = null;
     if (D && D.mode === 'draw') {
-      const n = tool; let [x, y] = D.p, [u, v] = D.q || [x + 400, y + (n === 'arrow' ? 0 : 200)]; tool = null; layer.classList.remove('cross'); hov.hidden = true;
-      const r = n === 'arrow' ? {x, y, w: u - x, h: v - y} : {x: Math.min(x, u), y: Math.min(y, v), w: Math.max(16, Math.abs(u - x)), h: Math.max(16, Math.abs(v - y))};
-      for (const k in r) r[k] = Math.round(r[k]); addBlock({type: n, c: n === 'mask' ? undefined : COLORS[1], ...r});
+      const n = tool; tool = null; layer.classList.remove('cross'); hov.hidden = true;
+      if (D.b) {                                                                                // drawn while dragging: only a minimum size is left to do
+        const b = D.b; if (b.type === 'arrow') { if (Math.hypot(b.w, b.h) < 16) b.w = 400; } else { b.w = Math.max(16, b.w); b.h = Math.max(16, b.h); }
+        touch(); end(); S = [sel = {block: b.id, key: D.key}]; buildPop(); status(); if (b.type === 'arrow') say(t().arrowHint); return;
+      }
+      const [x, y] = D.p; addBlock({type: n, c: n === 'mask' ? undefined : COLORS[1], x: Math.round(x), y: Math.round(y), w: 400, h: n === 'arrow' ? 0 : 200});      // a click: an item of the usual size
     }
+    if (D && D.mode === 'end' && D.on) buildPop();
     if (D && D.mode === 'frame') { hov.hidden = true; if (D.q) select(framed(rect(D.p, D.q)), D.add); else if (!D.add) select(around(D.p)); }
     if (D && D.mode === 'move' && !D.on && D.h && (S.length > 1 || !selected(D.h))) select(D.h);       // a click on one of several: only that one
     if (D && (D.mode === 'move' || D.mode === 'size') && D.on) buildPop();
@@ -282,8 +318,9 @@ export async function openEditor(deck, api, onToggle, opts = {}) {
     const now = parts().map(find).filter(h => h && h.a > .05), h = now.length ? {box: union(now)} : null, vis = !!h, one = sel && (sel.block || (sel.kind === 'text' && !sel.mate && now[0] && now[0].flat)), framing = !!drag && drag.mode === 'frame' && !!drag.q;
     let L = framing ? [...(drag.add ? now : []), ...framed(rect(drag.p, drag.q))] : one ? [] : [...new Set(now)]; if (L.length > 150) L = [{box: union(L)}];        // while framing: what will be selected
     while (marks.children.length < L.length) marks.append(el('div', {class: 'edbox'})); [...marks.children].forEach((d, i) => { if (L[i]) place(d, L[i].box); else d.hidden = true; });
-    box.hidden = !vis || !one; pop.hidden = !vis || framing; if (!vis || framing) return;
-    if (one) place(box, h.box); box.classList.toggle('size', !!one);
+    const arrow = one && sel.block && now[0] && arrowOf(now[0]);                                  // an arrow: a dot at each end in place of the corner
+    box.hidden = !vis || !one; pop.hidden = !vis || framing; ends.forEach((d, i) => { d.hidden = !arrow || framing; if (arrow) { d.style.left = (arrow[0] + i * arrow[2]) / 19.2 + '%'; d.style.top = (arrow[1] + i * arrow[3]) / 10.8 + '%'; } }); if (!vis || framing) return;
+    if (one) place(box, h.box); box.classList.toggle('size', !!one && !arrow); box.classList.toggle('thin', !!arrow);
     const typing = pop.contains(document.activeElement); if (drag) return;         // keep the panel still while typing in it
     const r = stage.getBoundingClientRect(), px = b => [r.left + b[0] / 1920 * r.width, r.top + b[1] / 1080 * r.height, r.left + b[2] / 1920 * r.width, r.top + b[3] / 1080 * r.height];
     const b = px(h.box), w = pop.offsetWidth, q = pop.offsetHeight, g = 12, in1 = (v, a, z) => Math.max(a, Math.min(z, v)), over = (a, c) => Math.max(0, Math.min(a[2], c[2]) - Math.max(a[0], c[0])) * Math.max(0, Math.min(a[3], c[3]) - Math.max(a[1], c[1]));
@@ -350,18 +387,16 @@ export async function openEditor(deck, api, onToggle, opts = {}) {
   }
 
   // ---------------------------------------------------------------- narration, titles, pages
-  function setStep(k, text) {
+  function stepSet(k, text) {                                                                   // changes the document only; the caller commits
     const st = deck.STEPS[k], v = deck.VIEW[st.scene];
-    if (text === deck.T(st.txt)) return false;
-    commit(() => {
-      if (v.custom) { const s = doc.pages[v.key].steps.find(s => s.id === st.uid); s.text = setL(s.text, s.text, deck.lang, text); }
-      else if (st.add) { const s = list(v.key, 'add').find(s => s.id === st.uid); s.text = setL(s.text, s.text, deck.lang, text); }
-      else { const s = stepRec(v.key, st); if (text === deck.T(st.src) && typeof st.src !== 'object') delete s.text; else s.text = setL(st.src, s.text, deck.lang, text); }
-    }, {dom: false});
-    return true;
+    if (v.custom) { const s = doc.pages[v.key].steps.find(s => s.id === st.uid); s.text = setL(s.text, s.text, deck.lang, text); }
+    else if (st.add) { const s = list(v.key, 'add').find(s => s.id === st.uid); s.text = setL(s.text, s.text, deck.lang, text); }
+    else { const s = stepRec(v.key, st); if (text === deck.T(st.src) && typeof st.src !== 'object') delete s.text; else s.text = setL(st.src, s.text, deck.lang, text); }
   }
+  function setStep(k, text) { if (text === deck.T(deck.STEPS[k].txt)) return false; commit(() => stepSet(k, text), {dom: false}); return true; }
   const stepRec = (key, st) => { const L = list(key, 'steps'); let s = L.find(s => sameSrc(s.src, st.src)); if (!s) L.push(s = {j: st.j, src: st.src}); return s; };
-  function setTitle(vi, text) { const v = deck.VIEW[vi]; if (!text || text === deck.T(v.title)) return; commit(() => { if (v.custom) doc.pages[v.key].title = setL(v.src, v.src, deck.lang, text); else ed(v.key).title = setL(v.src, ed(v.key).title, deck.lang, text); }, {dom: false}); }
+  const titleSet = (vi, text) => { const v = deck.VIEW[vi]; if (v.custom) doc.pages[v.key].title = setL(v.src, v.src, deck.lang, text); else ed(v.key).title = setL(v.src, ed(v.key).title, deck.lang, text); };
+  function setTitle(vi, text) { const v = deck.VIEW[vi]; if (!text || text === deck.T(v.title)) return; commit(() => titleSet(vi, text), {dom: false}); }
   function addStep(k) {
     if (deck.overview) deck.overview.toggle(false);                                             // the new sentence is typed in the narration column
     const st = deck.STEPS[k], v = deck.VIEW[st.scene], id = rid('s');
@@ -416,6 +451,97 @@ export async function openEditor(deck, api, onToggle, opts = {}) {
     INTRO.forEach(id => { const n = document.getElementById(id), get = () => { const v = doc.intro && doc.intro[id]; return v == null ? deck.T(deck.i18n[id]) || '' : deck.T(v); }; editable(n, get, s => { if (s !== get()) commit(() => { doc.intro = doc.intro || {}; doc.intro[id] = setL(deck.i18n[id], doc.intro[id], deck.lang, s); }, {dom: false}); }); });
   }
 
+  // ---------------------------------------------------------------- find and replace
+  // Every text that can be searched is an item {id, where: 'narr' | 'stage', vi, k, tag, text, set(s)}: k = the step to show it at,
+  // set() changes the document only (all replacements are one step for Undo). Stage texts of scenes.js are found by drawing each
+  // page at some moments without showing it (deck.scan); a replacement becomes an edit of that text, as if it was typed on the stage.
+  const fp = el('div', {class: 'edfind', hidden: true, role: 'dialog'}); body.append(fp);
+  const F = {q: '', r: '', where: 'all', kase: false}, scans = new Map();
+  const scanOf = vi => {                                                                        // per scene and language; texts whose numbers run with the animation are one item
+    const v = deck.VIEW[vi], id = deck.lang + '\u0001' + deck.scenes.indexOf(v.sc); if (scans.has(id)) return scans.get(id);
+    const L = deck.scan ? deck.scan(vi) : [], by = new Map(), out = [];
+    for (const it of L) { const n = it.kind + '\u0001' + norm(it.src); by.has(n) ? by.get(n).push(it) : by.set(n, [it]); }
+    for (const G of by.values()) if (G.length > 3) out.push({...G[0], dyn: true, ats: G.flatMap(q => q.ats).slice(0, 24), p: Math.min(...G.map(q => q.p))}); else out.push(...G);
+    scans.set(id, out); return out;
+  };
+  const stepAt = (vi, p) => { const v = deck.VIEW[vi], j = Math.min(v.sc.steps.length - 1, Math.floor(p * v.sc.steps.length)), i = v.steps.findIndex(s => !s.add && s.j === j); return deck.firstOf[vi] + Math.max(0, i); };
+  const txtOf = (t, lang) => t == null ? null : typeof t === 'object' ? t[lang] ?? null : t;
+  function findItems() {
+    const x = t(), lang = deck.lang, out = [], narr = F.where !== 'stage', onStage1 = F.where !== 'narr';
+    if (narr) INTRO.forEach(id => { const o = doc.intro && doc.intro[id], text = o == null ? deck.T(deck.i18n[id]) || '' : deck.T(o); if (text) out.push({id: 'i' + id, where: 'narr', tag: x.fIntro, text, set: s => { doc.intro = doc.intro || {}; doc.intro[id] = setL(deck.i18n[id], doc.intro[id], lang, s); }}); });
+    deck.VIEW.forEach((v, vi) => {
+      if (narr) {
+        out.push({id: 't' + v.key, where: 'narr', vi, k: deck.firstOf[vi], tag: x.fTitle, text: String(deck.T(v.title) ?? ''), set: s => titleSet(vi, s)});
+        deck.STEPS.forEach((st, k) => { if (st.scene === vi) out.push({id: 's' + v.key + '\u0001' + st.uid, where: 'narr', vi, k, tag: x.stepN(st.i + 1), text: String(deck.T(st.txt) ?? ''), set: s => stepSet(k, s)}); });
+      }
+      if (!onStage1) return;
+      const E = (doc.scenes[v.key] || {}).edits || [];
+      if (!v.custom) for (const it of scanOf(vi)) {
+        const groups = new Map(); for (const at of it.ats) { const e = findEdit(E, it.kind, it.raw, () => at); if (!groups.has(e)) groups.set(e, at); }      // equal texts that were changed one by one stay apart
+        for (const e of groups.keys()) {
+          if (e && e.hide) continue; const dyn = it.dyn || !!(e && e.dyn), base = dyn ? toDyn(it.src) : it.src, text = (e && txtOf(e.text, lang)) ?? base;
+          out.push({id: 'e' + v.key + '\u0001' + it.kind + '\u0001' + it.src + '\u0001' + (e ? e.id : ''), where: 'stage', vi, k: stepAt(vi, it.p), tag: x[it.kind], text, kind: it.kind, raw: it.raw, src: it.src,
+            set: s => { let r = e; if (!r) { r = {id: rid('e'), kind: it.kind, src: it.src}; if (dyn) r.dyn = true; list(v.key, 'edits').push(r); } if (s === base && typeof it.raw !== 'object') delete r.text; else r.text = setL(it.raw, r.text, lang, s); }});
+        }
+      }
+      for (const b of (doc.scenes[v.key] || {}).blocks || []) if ((b.type === 'text' || b.type === 'math') && b.text != null)
+        out.push({id: 'b' + b.id, where: 'stage', vi, k: deck.firstOf[vi] + blockRange(b, v.steps)[0], tag: x[b.type], text: String(deck.T(b.text) ?? ''), block: b.id, set: s => { b.text = setL(b.text, b.text, lang, s); }});
+    });
+    return out;
+  }
+  const findRx = () => F.q ? new RegExp(F.q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), F.kase ? 'g' : 'gi') : null;
+  const countIn = (s, rx) => rx ? (String(s).match(rx) || []).length : 0;
+  function replaceIn(match) {                                                                   // match(item) = which items; returns how many places changed
+    const rx = findRx(); if (!rx) return 0; let n = 0;
+    const L = findItems().filter(it => match(it) && countIn(it.text, rx)); if (!L.length) return 0;
+    commit(() => { for (const it of findItems()) if (match(it)) { const c = countIn(it.text, rx); if (c) { it.set(it.text.replace(rx, () => F.r)); n += c; } } });
+    select(null); say(t().fDone(n), [[t().undo, () => { travel(undo, redo); runFind(); }]]); runFind(); return n;
+  }
+  function showItem(it) {
+    if (it.k == null) { scrollTo({top: 0, behavior: 'smooth'}); return; }
+    deck.jump(it.k + 1); if (it.where !== 'stage') return;
+    let tries = 0; const look = () => {                                                         // select it once the page is on the stage
+      const h = draw.hits && draw.hits.find(h => it.block ? h.block === it.block : !h.block && h.kind === it.kind && (h.raw === it.raw || h.src === it.src || (h.e && h.e.src === it.src)));
+      if (h) select(h); else if (++tries < 30) setTimeout(look, 100);
+    };
+    setTimeout(look, 150);
+  }
+  const mark1 = (s, rx) => {                                                                     // a piece of the text around the first match, the match marked
+    const m = rx.exec(s); rx.lastIndex = 0; if (!m) return [s.slice(0, 80)];
+    const a = Math.max(0, m.index - 28), b = Math.min(s.length, m.index + m[0].length + 40);
+    return [(a ? '…' : '') + s.slice(a, m.index), el('mark', {}, m[0]), s.slice(m.index + m[0].length, b) + (b < s.length ? '…' : '')];
+  };
+  let findT = 0;
+  function buildFind() {
+    const x = t(); fp.textContent = '';
+    const q = el('input', {type: 'text', value: F.q, placeholder: x.fFind, 'aria-label': x.fFind, spellcheck: 'false', oninput: () => { F.q = q.value; clearTimeout(findT); findT = setTimeout(runFind, 200); }});
+    const r = el('input', {type: 'text', value: F.r, placeholder: x.fRep, 'aria-label': x.fRep, spellcheck: 'false', oninput: () => { F.r = r.value; }});
+    const keys = e => { if (e.key === 'Escape') { e.preventDefault(); toggleFind(false); } else if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); if (e.target === r) replaceIn(() => true); else runFind(); } };
+    q.onkeydown = r.onkeydown = keys;
+    const scope = el('div', {class: 'row'}, ...[['all', x.fAll], ['narr', x.fNarr], ['stage', x.fStage]].map(([w, l]) => B('', l, () => { F.where = w; buildFind(); runFind(); }, {class: F.where === w ? 'on' : ''})),
+      el('label', {}, el('input', {type: 'checkbox', checked: F.kase, onchange: e => { F.kase = e.target.checked; runFind(); }}), ' ' + x.fCase));
+    fp.append(el('div', {class: 'hd'}, el('b', {}, x.find), B('', '✕', () => toggleFind(false))), q, r, scope,
+      el('div', {class: 'row'}, el('span', {class: 'cnt'}), el('span', {style: 'flex:1'}), B('all', x.fRepAll, () => replaceIn(() => true), {class: 'pri'})), el('div', {class: 'res'}));
+  }
+  function runFind() {
+    if (fp.hidden) return; const x = t(), cnt = fp.querySelector('.cnt'), res = fp.querySelector('.res'), all = fp.querySelector('[data-b=all]'), rx = findRx();
+    res.textContent = ''; all.disabled = true; if (!rx) { cnt.textContent = ''; return; }
+    cnt.textContent = x.fBusy;
+    setTimeout(() => {                                                                           // the first search of the stage draws every page once
+      if (fp.hidden || findRx() + '' !== rx + '') return;
+      const L = findItems().map(it => [it, countIn(it.text, rx)]).filter(q => q[1]), n = L.reduce((a, q) => a + q[1], 0), MAX = 300;
+      cnt.textContent = n ? x.fN(n, L.length) + (L.length > MAX ? ' · ' + x.fMore(MAX) : '') : x.fNone; all.disabled = !n;
+      for (const [it] of L.slice(0, MAX)) res.append(el('div', {class: 'it', onclick: e => { if (!e.target.closest('button')) showItem(it); }},
+        el('div', {}, el('div', {class: 'note'}, (it.vi != null ? x.fPage(it.vi + 1) + ' · ' : '') + (it.where === 'stage' ? x.fStage : x.fNarr) + ' · ' + it.tag), el('div', {class: 's'}, ...mark1(it.text, rx))),
+        B('', x.fRepOne, () => replaceIn(q => q.id === it.id))));
+    }, 30);
+  }
+  function toggleFind(on = fp.hidden) {
+    fp.hidden = !on; bar.querySelector('[data-b=find]').classList.toggle('on', on); if (!on) return;
+    log.hidden = true; buildFind(); const q = fp.querySelector('input'); const s = String(getSelection()).trim(); if (s && s.length < 80 && !s.includes('\n')) { F.q = q.value = s; }
+    q.focus(); q.select(); runFind();
+  }
+
   // ---------------------------------------------------------------- list of changes, versions, save
   function changes() {
     const nameOf = p => deck.T(p.of == null ? p.title : (deck.scenes[sceneKeys(deck.scenes).indexOf(p.of)] || {title: p.of}).title);
@@ -443,7 +569,7 @@ export async function openEditor(deck, api, onToggle, opts = {}) {
     }
     return out;
   }
-  async function toggleLog() { if (!log.hidden) { log.hidden = true; return; } log.hidden = false; await fillLog(); }
+  async function toggleLog() { if (!log.hidden) { log.hidden = true; return; } toggleFind(false); log.hidden = false; await fillLog(); }
   async function fillLog() {
     const x = t(), L = changes(); log.textContent = '';
     log.append(el('div', {class: 'hd'}, el('b', {}, `${x.log} (${L.length})`), B('', '✕', () => log.hidden = true)));
@@ -504,6 +630,7 @@ export async function openEditor(deck, api, onToggle, opts = {}) {
   const onKey = e => {
     const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase(), stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
     if (mod && k === 's') { stop(); save(); return; }
+    if (mod && (k === 'f' || k === 'h') && !e.shiftKey) { stop(); toggleFind(true); return; }
     if (typing(e)) { if (pop.contains(e.target) && !e.isComposing && (e.key === 'Escape' || (e.key === 'Enter' && !e.shiftKey && e.target.tagName === 'TEXTAREA'))) { stop(); e.target.blur(); } return; }
     if (mod && k === 'z') { stop(); e.shiftKey ? travel(redo, undo) : travel(undo, redo); return; }
     if (mod && k === 'y') { stop(); travel(redo, undo); return; }
@@ -523,14 +650,15 @@ export async function openEditor(deck, api, onToggle, opts = {}) {
   };
   const onCopy = e => { if (typing(e) || !S.length || String(getSelection()).trim()) return; if (e.type === 'cut') cut(e); else if (copy(e)) say(t().copied(clip.count)); };
   addEventListener('keydown', onKey, true); addEventListener('paste', onPaste); addEventListener('copy', onCopy); addEventListener('cut', onCopy);
-  deck.onLang(() => { if (deck.editing && close === leave) { buildToolbar(); select(null); if (!log.hidden) fillLog(); } });
+  deck.onLang(() => { if (deck.editing && close === leave) { buildToolbar(); select(null); if (!log.hidden) fillLog(); if (!fp.hidden) { buildFind(); runFind(); bar.querySelector('[data-b=find]').classList.add('on'); } } });
   deck.onBuild = decorate;
 
   function leave(force) {
     if (document.activeElement && document.activeElement !== body) document.activeElement.blur();
     if (dirty && force !== true) { say(t().leave, [[t().saveExit, async () => { if (await save()) leave(true); }], [t().drop, async () => { clearTimeout(draftT); api.ls.set(DRAFT, null); doc = await api.load().catch(() => null) || {v: 1, scenes: {}}; dirty = false; leave(true); }]], true); return; }
     deck.editing = false; deck.pageTools = null; close = null; body.classList.remove('editing', 'noting'); story.remove(); draw.hits = null; deck.onBuild = null; deck.onFrames.splice(deck.onFrames.indexOf(onFrame), 1);
-    removeEventListener('keydown', onKey, true); removeEventListener('paste', onPaste); removeEventListener('copy', onCopy); removeEventListener('cut', onCopy); [bar, msg, layer, pop, log].forEach(n => n.remove());
+    removeEventListener('keydown', onKey, true); removeEventListener('paste', onPaste); removeEventListener('copy', onCopy); removeEventListener('cut', onCopy); [bar, msg, layer, pop, log, fp].forEach(n => n.remove());
+    fitObs.disconnect(); removeEventListener('resize', refit); body.style.removeProperty('--edtop'); body.style.removeProperty('--edh');
     INTRO.forEach(id => { const n = document.getElementById(id); n.removeAttribute('contenteditable'); n.onfocus = n.onblur = n.onkeydown = null; });
     deck.setDoc(NOTE ? pub : doc); onToggle && onToggle();
   }

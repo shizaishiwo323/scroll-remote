@@ -248,6 +248,23 @@ export function createDeck({scenes, i18n, doc}) {
     }
     return {sweep, runs};
   };
+  // the texts and formulas page `vi` draws in the course of its steps, as in scenes.js (edits not applied), for find and replace:
+  // [{kind, raw, src, ats: [[x, y], …], p}] — one entry per source text, with the places it is drawn at and the progress it first shows at
+  deck.scan = vi => {
+    const v = VIEW[vi], sc = v.sc, out = new Map(); if (!sc.draw) return [];
+    if (!dummy) { const c = document.createElement('canvas'); c.width = c.height = 8; dummy = makeDraw(c.getContext('2d')); dummy.dry = true; }
+    const n = sc.steps.length, N = clamp(n * 6, 12, 72);
+    for (let i = 0; i <= N; i++) {
+      const p = Math.min(i / N, .9999); dummy.g.setTransform(1, 0, 0, 1, 0, 0); dummy.ed = null; dummy.hits = []; dummy.scope = v.key; dummy.begin(1, p);
+      try { sc.draw(dummy, p, {clock, dt: 0, step: Math.min(n - 1, Math.floor(p * n))}); } catch (e) {} dummy.end();
+      for (const h of dummy.hits) {
+        if ((h.kind !== 'text' && h.kind !== 'math') || h.a <= 0 || !h.src.trim()) continue;
+        const id = h.kind + '\u0001' + h.src; let o = out.get(id); if (!o) out.set(id, o = {kind: h.kind, raw: h.raw, src: h.src, ats: [], p});
+        if (o.ats.length < 24 && !o.ats.some(q => Math.abs(q[0] - h.at[0]) < 6 && Math.abs(q[1] - h.at[1]) < 6)) o.ats.push(h.at);
+      }
+    }
+    return [...out.values()];
+  };
   deck.setLang = (l, keepPos = true) => {
     if (l === LANG) return; const pos = keepPos && MODE === 'normal' ? posFromScroll() : null; LANG = l;
     try { localStorage.setItem('sr-lang', l); } catch (e) {}

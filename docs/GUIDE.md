@@ -61,7 +61,8 @@ To do without a second key, give the site a `VIEW_KEY` ([below](#only-for-people
 | Long text | Wraps by itself and is never wider than the stage; the handle at the lower right sets another width, "Auto width" goes back. Nothing can be dragged off the stage |
 | Several items at once | Press on an empty spot of the stage and drag a frame around them, then drag or delete them together. Shift + click adds or removes one, Ctrl / ⌘ + A selects all, Esc none |
 | Copy, cut, paste | Ctrl / ⌘ + C, X, V (D duplicates), or the buttons in the panel and the toolbar. Go to any page and paste: on another page the items land at the same place, on the same page a little to the side. Texts and formulas stay editable; drawn shapes and the 3D model are pasted as one picture of the place they cover. Text copied from elsewhere becomes a new text |
-| Add something | Toolbar: text, formula (needs MathJax), picture (or paste one), box, arrow, cover. Each new item can be limited to a range of steps |
+| Add something | Toolbar: text, formula (needs MathJax), picture (or paste one), box, arrow, cover. Boxes, arrows and covers are drawn as you drag; a selected arrow has a dot at each end to move its start or its tip (Shift: 15° steps). Each new item can be limited to a range of steps |
+| Find & replace | Toolbar or Ctrl+F / Ctrl+H: in the narration (steps, titles, opening), on the stage (texts and formulas of all pages) or in both. Click a result to go there; replace one or all, one Undo step |
 | Axes, curves, bars, arrows, dots, 3D models | Click on the line or shape (or frame it): they can be moved and deleted. "Select the whole chart" takes an axis with its labels and curves |
 | Narration, titles | Click on the left and type; below each step and page are buttons to add, delete and move |
 | Change your mind | Undo / redo; "Changes" restores single edits or loads one of the last 40 versions |
