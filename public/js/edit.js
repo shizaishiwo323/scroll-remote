@@ -24,8 +24,8 @@ const store = layer => {                                                        
   const q = (s = '') => { const p = new URLSearchParams(s); if (layer) p.set('layer', layer); const t = p.toString(); return t ? '?' + t : ''; };
   return {
     local: false, ls, note: layer === 'note',
-    async save(doc, base) {
-      const r = await fetch('/api/doc' + q(), {method: 'PUT', headers: {...head(), 'content-type': 'application/json'}, body: JSON.stringify({base, doc})});
+    async save(doc, base, {sid, bye} = {}) {                                      // equal sid = one version; bye = the page may be closing (browsers allow 64 kB then)
+      const body = JSON.stringify({base, sid, doc}), r = await fetch('/api/doc' + q(), {method: 'PUT', headers: {...head(), 'content-type': 'application/json'}, body, keepalive: !!bye && new Blob([body]).size < 6e4});
       if (r.status === 409) return {conflict: true}; if (!r.ok) throw new Error(`${r.status} ${await r.text()}`); return r.json();
     },
     history: () => fetch('/api/history' + q(), {headers: head(), cache: 'no-store'}).then(r => r.ok ? r.json() : []),
@@ -53,7 +53,7 @@ export async function initEdit(deck) {
   new MutationObserver(() => { n.hidden = b.hidden || !server; }).observe(b, {attributes: true, attributeFilter: ['hidden']}); n.hidden = b.hidden || !server;
   const start = async (note = false) => {
     mod = mod || await import('./editor.js'); pn.hidden = true; noting = note;
-    let doc = null; if (note) { const d = await notes.load().catch(() => null); doc = d && d.of != null ? d : {...JSON.parse(JSON.stringify(deck.doc || {})), of: deck.rev, rev: d && d.rev || 0}; }      // empty: starts from what viewers see
+    let doc = null; if (note) { const d = await notes.load().catch(() => null); doc = d && d.of != null ? d : {...JSON.parse(JSON.stringify(deck.doc || {})), trail: undefined, of: deck.rev, rev: d && d.rev || 0}; }      // empty: starts from what viewers see
     await mod.openEditor(deck, note ? notes : server ? remote : local, label, {note, doc, log: server ? remote : null, notes: server ? notes : null}); label();
   };
   const label = () => {

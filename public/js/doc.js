@@ -6,6 +6,7 @@
 //   intro:  {h1, sub, end},                                 // replaced texts of the title block
 //   pages:  {<id>: {title, steps: [{id, text}]}             // pages added on the web
 //                | {of: <page key>}},                        // … or a copy of a page from scenes.js, with its own entry in `scenes`
+//   trail:  {<change>: [time, page key, step uid]},          // when and where each change was made (editor.js), to go back to it
 //   scenes: {<page key or '*'>: {title, hide,
 //     steps:  [{j, src, text, hide}],                       // changed narration steps of a page from scenes.js
 //     add:    [{id, after, text}],                          // narration steps added after step uid `after`

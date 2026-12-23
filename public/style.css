@@ -99,13 +99,13 @@ html:not(.js) .app,html:not(.js) .topbar{display:none}
 /* editor */
 .editing .stage{width:min(100%,calc(var(--edh,calc(100dvh - 290px))*16/9));overflow:visible}.editing .stagewrap{padding-top:var(--edtop,60px);gap:8px;justify-content:flex-start}
 .edbar{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;flex-shrink:0}.edbar .grp{display:flex;flex-wrap:wrap;gap:4px}.edbar .grp:last-of-type{margin-left:auto}
-.tbtn:disabled{opacity:.4;cursor:default}.tbtn.pri{background:var(--gold);color:#070A10;border-color:var(--gold)}.tbtn.warn:hover{border-color:#FF8A7A;color:#FF8A7A}.tbtn.bold{font-weight:900}#bEdit.on{border-color:var(--gold);color:var(--gold)}
+.tbtn:disabled{opacity:.4;cursor:default}.tbtn.pri{background:var(--gold);color:#070A10;border-color:var(--gold)}.tbtn.warn:hover{border-color:#FF8A7A;color:#FF8A7A}.tbtn.bold{font-weight:900}#bEdit.on{border-color:var(--gold);background:var(--gold);color:var(--bg)}
 .edmsg{flex-shrink:0;min-height:30px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13px;color:var(--dim)}
 .edlayer{position:absolute;inset:0;z-index:6;touch-action:none;cursor:default}.edlayer.over{cursor:move}.edlayer.cross{cursor:crosshair}
 .edbox{position:absolute;box-sizing:border-box;border:2px solid var(--gold);border-radius:3px;pointer-events:none;outline:1px solid rgba(7,10,16,.8)}.edbox.hov{border:1px dashed rgba(124,196,255,.9)}
 .edbox.thin{border-width:1px;border-style:dashed}
 .edend{position:absolute;z-index:2;width:18px;height:18px;margin:-9px 0 0 -9px;box-sizing:border-box;border-radius:50%;background:var(--gold);border:2px solid var(--bg);box-shadow:0 0 0 1px var(--gold);cursor:grab;pointer-events:auto;touch-action:none}.edend:active{cursor:grabbing}
-.edbar .tbtn.on,.edfind .tbtn.on,.edlog .tbtn.on,.edmsg .tbtn.on{border-color:var(--gold);color:var(--gold);font-weight:800}
+.edfind .tbtn.on,.edlog .tbtn.on,.edmsg .tbtn.on{border-color:var(--gold);color:var(--gold);font-weight:800}
 .edfind{position:fixed;z-index:36;top:var(--edtop,62px);left:16px;bottom:16px;width:min(460px,calc(100vw - 32px));box-sizing:border-box;display:flex;flex-direction:column;gap:10px;padding:14px 16px;background:var(--panel);border:1px solid var(--line);border-radius:12px;font-size:14px;color:var(--ink);box-shadow:0 12px 40px rgba(0,0,0,.5)}
 .edfind .hd{display:flex;justify-content:space-between;align-items:center}.edfind .row{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}.edfind label{display:flex;gap:4px;align-items:center;cursor:pointer}
 .edfind input[type=text]{width:100%;box-sizing:border-box;font:15px var(--f-body);color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:7px 10px}.edfind input[type=text]:focus{outline:2px solid var(--gold);outline-offset:-1px}
@@ -139,8 +139,12 @@ html:not(.js) .app,html:not(.js) .topbar{display:none}
 .ovln{position:absolute;z-index:2;border-radius:2px;background:#3B8FE0;pointer-events:none}
 .ovgh{position:fixed;z-index:50;width:150px;pointer-events:none;opacity:.9}.ovgh canvas{display:block;width:100%;border-radius:5px;box-shadow:0 0 0 2px #3B8FE0,0 8px 24px rgba(0,0,0,.35)}.ovgh b{position:absolute;top:-10px;right:-10px;min-width:24px;height:24px;box-sizing:border-box;padding:0 6px;border-radius:12px;background:#3B8FE0;color:#fff;font:700 14px/24px var(--f-body);text-align:center}
 .ovrs{position:absolute;top:0;bottom:0;right:-6px;width:11px;cursor:col-resize;touch-action:none;outline:none}.ovrs::after{content:"";position:absolute;top:0;bottom:0;left:4px;width:3px}.ovrs:hover::after,.ovrs:focus-visible::after,.ovrs.on::after{background:#3B8FE0}
+/* the tool in use: filled, so that it is seen at a glance */
+.edbar .tbtn.on,.edbar .tbtn.on:hover{background:var(--gold);border-color:var(--gold);color:var(--bg);font-weight:800;box-shadow:0 0 0 3px color-mix(in srgb,var(--gold) 35%,transparent)}
+.edbar [data-b=places]{min-width:64px;font-variant-numeric:tabular-nums}.edbar [data-b=save]{min-width:76px}
+.edflash{animation:edflash 1.8s ease-out}@keyframes edflash{0%,40%{background:rgba(242,193,78,.35)}100%{background:transparent}}
 /* annotation mode (edit.js "批注"): red instead of gold, so it is never taken for edit mode */
-#bNote.on{border-color:#FF8A7A;color:#FF8A7A}
+#bNote.on{border-color:#FF8A7A;background:#FF8A7A;color:#070A10}
 body.noting .edbar,body.noting .edmsg{--gold:#FF8A7A}body.noting .stage{outline:3px dashed #FF8A7A;outline-offset:2px}body.noting .edmsg{color:#FF8A7A}
 /* change history: pages before / after (editor.js showStory) */
 .edstory{position:fixed;z-index:60;inset:3vh 3vw;overflow-y:auto;overscroll-behavior:contain;padding:16px 22px;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 50px rgba(0,0,0,.7);color:var(--ink);font-size:15px}

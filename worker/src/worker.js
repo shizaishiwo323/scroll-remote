@@ -6,7 +6,8 @@
 //   /api/config    {public, maxHours, screenHosts} for the page
 //   /api/check     ?s=ROOM-TOKEN → 204 valid / 410 expired (screens call this after a disconnect)
 //   /api/admin     ?key=… → 204 if it is the admin key
-//   /api/doc       GET: the edit document (?rev=N: an earlier version) · PUT {base, doc}: save, 409 if base is not the latest
+//   /api/doc       GET: the edit document (?rev=N: an earlier version) · PUT {base, sid, doc}: save, 409 if base is not the latest;
+//                  saves in a row with the same sid (autosave) are kept as one version
 //   /api/history   saved versions · /api/edit → 204 if the edit key is right · /api/asset: POST a picture, GET /api/asset/<id>
 //                  ?layer=note on /api/doc and /api/history: the annotations, a second document that is never shown to viewers
 //   /api/log       GET: the change history (steps before / after) · POST {by, title, rev, noteRev, notes, pages: [{key, title, before, after, steps: [{n, i, uid, before, after}]}]}
@@ -107,14 +108,19 @@ export class Doc {
   async fetch(req) {
     const u = new URL(req.url), S = this.state.storage, p = u.pathname;
     const L = u.searchParams.get("layer") === "note" ? "n" : "", DK = L ? "note" : "doc", HK = rev => L + hk(rev);      // annotations: keys note, nh:…
-    if (p === "/doc" && req.method === "GET") { const v = Number(u.searchParams.get("rev")); return json((await S.get(v > 0 ? HK(v) : DK)) || null, 200, {"x-doc": "1"}); }
+    const after = async v => {                                     // a version that a later autosave took the place of: that later one
+      const [a] = (await S.list({prefix: L + "h:", end: HK(v), reverse: true, limit: 1})).keys(), [b] = (await S.list({prefix: L + "h:", start: HK(v), limit: 1})).values(); return b && (a || (await S.list({prefix: L + "h:", limit: KEEP})).size < KEEP) ? b : null;      // null: too old, no longer kept
+    };
+    if (p === "/doc" && req.method === "GET") { const v = Number(u.searchParams.get("rev")); return json((await S.get(v > 0 ? HK(v) : DK)) || (v > 0 ? await after(v) : null), 200, {"x-doc": "1"}); }
     if (p === "/doc") {                                            // PUT
       const raw = await req.text(); if (raw.length > MAX_DOC) return fail(413, "too large");
       let m; try { m = JSON.parse(raw); } catch (e) { return fail(400, "bad json"); }
       if (!m || !m.doc || typeof m.doc !== "object" || Array.isArray(m.doc)) return fail(400, "bad document");
       const now = await S.get(DK), rev = now ? now.rev : 0; if ((Number(m.base) || 0) !== rev) return json({rev}, 409);
-      const doc = {...m.doc, v: 1, rev: rev + 1, at: Date.now()}; await S.put({[DK]: doc, [HK(doc.rev)]: doc});
-      if (doc.rev > KEEP) await S.delete(HK(doc.rev - KEEP));
+      const doc = {...m.doc, v: 1, rev: rev + 1, at: Date.now()}, sid = typeof m.sid === "string" ? m.sid.slice(0, 40) : "", was = await S.get(DK + ":sid");
+      await S.put({[DK]: doc, [HK(doc.rev)]: doc, [DK + ":sid"]: sid});
+      if (sid && sid === was) await S.delete(HK(rev));              // the autosaves of one time of editing are one version
+      else { const old = [...(await S.list({prefix: L + "h:", reverse: true, limit: KEEP + 10})).keys()].slice(KEEP); if (old.length) await S.delete(old); }
       return json({rev: doc.rev});
     }
     if (p === "/history") return json([...(await S.list({prefix: L + "h:", reverse: true, limit: KEEP})).values()].map(d => ({rev: d.rev, at: d.at})));
