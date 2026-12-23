@@ -60,7 +60,7 @@ export function describeNotes(base, note, names = k => k) {
     for (const [id, s] of A1) { const was = A0.get(id); if (!was) items.push(`加一步讲稿${Q(s.text)}`); else if (J(was.text) !== J(s.text)) items.push(`把讲稿${Q(was.text)}改成${Q(s.text)}`); }
     for (const [id, s] of A0) if (!A1.has(id)) items.push(`删掉讲稿${Q(s.text)}`);
     const B0 = byId(a.blocks), B1 = byId(b.blocks);
-    for (const [id, x] of B1) { const was = B0.get(id); if (J(x) !== J(was)) items.push(blockSays(x, was)); }
+    for (const [id, x] of B1) { const was = B0.get(id); if (J(x) !== J(was) && !(x.own && p1 && !p0)) items.push(blockSays(x, was)); }
     for (const [id, x] of B0) if (!B1.has(id)) items.push(`删掉已加的${KIND[x.type] || x.type}${x.text != null ? Q(x.text) : ''}`);
     if (items.length) out.push({key: k, title: k === '*' ? '所有页' : titleOf(k), items});
   }

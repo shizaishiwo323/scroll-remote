@@ -2,6 +2,7 @@
 // For everyone: click a thumbnail to go to that page, drag the right edge to change the width.
 // While editing (editor.js sets deck.pageTools): click, Shift + click and Ctrl / ⌘ + click select; drag the selection to
 // another place; Delete removes; Ctrl / ⌘ + C, X, V, D copy, cut, paste, duplicate. Narration belongs to its page and goes along.
+// Copied pages can also be pasted in another deck (carry.js). Ctrl / ⌘ + V is the paste event, which editor.js takes.
 // Whoever may edit sees the last round of changes (lastRound in doc.js): an orange frame = changed, a green one = new. What is
 // changed while editing is marked at once.
 import {clamp} from './engine.js';
@@ -23,9 +24,9 @@ export function initOverview(deck) {
   bt.type = 'button'; bt.innerHTML = ICON; list.tabIndex = grip.tabIndex = 0; line.hidden = true; pn.id = 'ovw'; bt.setAttribute('aria-controls', 'ovw');
   list.setAttribute('role', 'listbox'); grip.setAttribute('role', 'separator'); grip.setAttribute('aria-orientation', 'vertical');
   const button = (name, run) => { const b = mk('button', 'tbtn', hd); b.type = 'button'; b.dataset.b = name; b.onclick = () => { run(); list.focus({preventScroll: true}); }; return b; };
-  const bCopy = button('copy', () => copy()), bPaste = button('paste', () => paste()), bDel = button('del', () => remove()); bDel.classList.add('warn');
+  const bCopy = button('copy', () => copy()), bPaste = button('paste', () => tools().button()), bDel = button('del', () => remove()); bDel.classList.add('warn');
 
-  let open = false, items = [], act = null, anchor = null, clip = [], later = 0; const sel = new Set(), byKey = new Map();      // act = the page on the stage
+  let open = false, items = [], act = null, anchor = null, clip = {id: null, list: [], busy: false}, later = 0; const sel = new Set(), byKey = new Map();      // act = the page on the stage
   const at = key => items.findIndex(i => i.key === key), shown = () => items.map(i => i.key), chosen = () => shown().filter(k => sel.has(k));
   const only = key => { sel.clear(); if (key != null) sel.add(key); anchor = key; };
   const go = key => { const i = at(key); if (i < 0) return; act = key; deck.jump(deck.firstOf[i] + 1); };
@@ -64,7 +65,7 @@ export function initOverview(deck) {
       it.el.classList.toggle('chg', how === 'chg'); it.el.classList.toggle('new', how === 'new'); it.el.title = it.title + (s ? '\n' + s : ''); it.el.setAttribute('aria-label', `${i + 1} ${it.title}${s ? ', ' + s : ''}`);
       if (cur) list.setAttribute('aria-activedescendant', 'ov' + i); });
     cnt.textContent = n > 1 ? x.sel(n) : x.pages(items.length); list.setAttribute('aria-multiselectable', edit);
-    [bCopy, bPaste, bDel].forEach(b => { b.hidden = !edit; b.textContent = x[b.dataset.b]; }); bCopy.disabled = !n; bPaste.disabled = !clip.length; bDel.disabled = !n || n >= items.length;
+    [bCopy, bPaste, bDel].forEach(b => { b.hidden = !edit; b.textContent = x[b.dataset.b]; }); bCopy.disabled = !n; bDel.disabled = !n || n >= items.length;
   }
   const reveal = key => {                                                                      // scroll the list, and only the list, to this thumbnail
     const it = byKey.get(key); if (!it) return; const a = it.el.offsetTop, b = a + it.el.offsetHeight;
@@ -72,9 +73,10 @@ export function initOverview(deck) {
   };
 
   // ---------- changing the pages ----------
-  const copy = () => { if (tools() && sel.size) { clip = tools().clip([...sel]); mark(); } };
-  function paste(from = clip) {
-    if (!tools() || !from.length) return; const last = chosen().pop() || act, ids = tools().paste(from, last);
+  const copy = () => { if (tools() && sel.size) clip = tools().copy([...sel]); };
+  function paste(from = clip.list) {
+    if (!tools() || !from.length) return; const last = open && chosen().pop() || deck.cur.v.key, ids = tools().paste(from, last);
+    if (!open) { deck.jump(deck.firstOf[deck.VIEW.findIndex(v => v.key === ids[0])] + 1); return; }
     sel.clear(); ids.forEach(k => sel.add(k)); anchor = ids[0]; go(ids[0]); mark(); reveal(ids[ids.length - 1]); reveal(ids[0]);
   }
   function remove() {
@@ -128,7 +130,7 @@ export function initOverview(deck) {
     if (drag && drag.ghost && k === 'escape') { done(); stop(); return; }
     if (!pn.contains(e.target) || e.target === grip || e.altKey) return;
     if (tools()) {
-      const run = mod && !e.shiftKey ? {a: () => { shown().forEach(q => sel.add(q)); mark(); }, c: copy, x: () => { if (sel.size < items.length) { copy(); remove(); } }, v: () => paste(), d: () => paste(tools().clip([...sel]))}[k] : !mod && (k === 'delete' || k === 'backspace') ? remove : null;
+      const run = mod && !e.shiftKey ? {a: () => { shown().forEach(q => sel.add(q)); mark(); }, c: copy, x: () => { if (sel.size < items.length) { copy(); remove(); } }, d: () => paste(tools().clip([...sel]))}[k] : !mod && (k === 'delete' || k === 'backspace') ? remove : null;
       if (run) { done(); run(); return; }
     }
     const cols = Math.max(1, items.filter(i => i.el.offsetTop === items[0].el.offsetTop).length), i = at(act), d = {arrowup: -cols, arrowdown: cols, arrowleft: -1, arrowright: 1, home: -items.length, end: items.length}[k];
@@ -153,7 +155,7 @@ export function initOverview(deck) {
     stop(); open = on; deck.keepPos(() => { body.classList.toggle('ovopen', on); if (on) body.style.setProperty('--ovw', clamp(width, MIN, most()) + 'px'); }); label(); if (!on) return;
     act = deck.cur ? deck.cur.v.key : null; if (tools()) only(act); sync(); reveal(act); refresh();
   }
-  bt.onclick = () => toggle(); deck.onLang(label); label(); deck.overview = {toggle, refresh, get open() { return open; }};
+  bt.onclick = () => toggle(); deck.onLang(label); label(); deck.overview = {toggle, refresh, paste, has: n => open && pn.contains(n), get clip() { return clip; }, get open() { return open; }};
   let was = false, seen = null;                                                                // was = editing, seen = the page on the stage in the last frame
   deck.onPages.push(() => {                                                                    // during a gesture on the stage only now and then
     if (!!tools() !== was) { was = !was; start = was ? new Map(deck.VIEW.map(v => [v.key, look(v)])) : null; if (was && open) only(act); sync(); return; }

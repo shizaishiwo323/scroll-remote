@@ -116,16 +116,23 @@ export function createDeck({scenes, i18n, doc}) {
     }
     if (FITS.size > 300) FITS.clear(); r = {ls, s: q, w: box}; FITS.set(id, r); return r;
   }
+  const lateId = (kind, src, at) => [kind, src, Math.round(at[0]), Math.round(at[1])].join('\u0001');
   function makeDraw(g) {
     let unit = 1;                                                              // canvas px per stage unit
     const at = (x, y) => { const m = g.getTransform(); return [(m.a * x + m.c * y + m.e) / unit, (m.b * x + m.d * y + m.f) / unit]; };
     const stageBox = b => { const P = [[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]].map(p => at(...p)), X = P.map(p => p[0]), Y = P.map(p => p[1]); return [Math.min(...X), Math.min(...Y), Math.max(...X), Math.max(...Y)]; };
-    const hit = (kind, raw, e, x, y, b, a, o) => {                             // b = local box [x0, y0, x1, y1]
-      const q = stageBox(b), dx = o.dx ?? (e && e.dx || 0), dy = o.dy ?? (e && e.dy || 0);
-      d.hits.push({kind, raw, src: String(T(raw)), e, at: at(x, y), box: [q[0] + dx, q[1] + dy, q[2] + dx, q[3] + dy], a, scope: d.scope, ...o});
+    const hit = (kind, raw, e, x, y, b, a, o) => {                             // b = local box [x0, y0, x1, y1]; zoom = stage units per unit
+      const m = g.getTransform(), q = stageBox(b), dx = o.dx ?? (e && e.dx || 0), dy = o.dy ?? (e && e.dy || 0);
+      d.hits.push({kind, raw, src: String(T(raw)), e, at: at(x, y), box: [q[0] + dx, q[1] + dy, q[2] + dx, q[3] + dy], a, scope: d.scope, zoom: Math.hypot(m.a, m.b) / unit, flat: Math.abs(m.b) < 1e-6, ...o});
+    };
+    // paints a text or a formula. With d.late (deck.layer) those named in late.ids are left out, or painted after everything else when there is a late.run
+    const put = (kind, raw, x, y, paint, dx, dy) => {
+      const L = d.late; if (!L || !L.ids.has(lateId(kind, String(T(raw)), at(x, y)))) return w2.put(paint, dx, dy); if (!L.run) return;
+      const m = g.getTransform(), st = {}; for (const k of ['font', 'fillStyle', 'textAlign', 'textBaseline', 'globalAlpha']) st[k] = g[k];
+      L.run.push(() => { g.save(); g.setTransform(m.a, m.b, m.c, m.d, m.e + (dx || 0) * unit, m.f + (dy || 0) * unit); Object.assign(g, st); paint(); g.restore(); });
     };
     const d = {
-      g, W, H, T, ed: null, hits: null, scope: null, p: null, dry: false, begin(u, p) { unit = u; d.p = p; w2.begin(u); }, end() { w2.end(); },
+      g, W, H, T, ed: null, hits: null, late: null, scope: null, p: null, dry: false, begin(u, p) { unit = u; d.p = p; w2.begin(u); }, end() { w2.end(); },
       text(s, x, y, o = {}) {
         const raw = s; let sz = o.s || 40, c = o.c || STAGE.ink, e = null; s = T(s);
         if (d.ed) { e = findEdit(d.ed, 'text', raw, () => at(x, y)); if (e) { if (e.hide) return; s = editText(e, raw, LANG); sz *= e.k || 1; c = e.c || c; } }
@@ -140,8 +147,8 @@ export function createDeck({scenes, i18n, doc}) {
           const q = stageBox(boxAt()), [ix, iy] = inside([q[0] + dx, q[1] + dy, q[2] + dx, q[3] + dy]); dx += ix; dy += iy;
         }
         g.fillStyle = c; g.textAlign = o.a || 'left'; g.textBaseline = o.b || 'middle'; g.globalAlpha = al;
-        w2.put(() => ls.forEach((t, i) => rawText.call(g, t, Math.round(x), Math.round(y + i * sz * 1.35))), dx, dy); g.globalAlpha = 1;
-        if (d.hits) hit('text', raw, e, x, y, boxAt(), al, {size: sz, color: c, al: o.a || 'left', wide, dx, dy, flat: Math.abs(g.getTransform().b) < 1e-6});
+        put('text', raw, x, y, () => ls.forEach((t, i) => rawText.call(g, t, Math.round(x), Math.round(y + i * sz * 1.35))), dx, dy); g.globalAlpha = 1;
+        if (d.hits) hit('text', raw, e, x, y, boxAt(), al, {size: sz, color: c, al: o.a || 'left', wide, dx, dy, fw: o.w || 600, font: o.f, base: o.b || 'middle'});
       },
       width(s, w = 600, sz = 40) {
         const e = d.ed && findEdit(d.ed, 'text', s, () => [-1e4, -1e4]), t = e && !e.hide ? editText(e, s, LANG) : T(s); if (e && e.k) sz *= e.k;
@@ -157,7 +164,7 @@ export function createDeck({scenes, i18n, doc}) {
         const ex = .442 * (o.s || 40) * k, w = m.w * ex, h = m.h * ex, a = clamp(o.alpha ?? 1); if (a <= 0) return w;
         const y1 = y, x0 = o.a === 'center' ? x - w / 2 : o.a === 'right' ? x - w : x;
         let dx = e && e.dx || 0, dy = e && e.dy || 0; const b = [x0, y1 - h / 2, x0 + w, y1 + h / 2]; if (e) { const q = stageBox(b), [ix, iy] = inside([q[0] + dx, q[1] + dy, q[2] + dx, q[3] + dy]); dx += ix; dy += iy; }
-        g.globalAlpha = a; w2.put(() => rawDraw.call(g, m.img, Math.round(x0), Math.round(y1 - h / 2), w, h), dx, dy); g.globalAlpha = 1;
+        g.globalAlpha = a; put('math', raw, x, y, () => rawDraw.call(g, m.img, Math.round(x0), Math.round(y1 - h / 2), w, h), dx, dy); g.globalAlpha = 1;
         if (d.hits) hit('math', raw, e, x, y, b, a, {size: (o.s || 40) * k, color: c, dx, dy});
         return w;
       },
@@ -186,7 +193,7 @@ export function createDeck({scenes, i18n, doc}) {
       const a = i === i0 && i0 > 0 ? ease(ramp(f, 0, .18)) : 1; let box = [b.x, b.y, b.x + (b.w || 0), b.y + (b.h || 0)], ox = 0, oy = 0, wide = 0;
       const keep = () => { [ox, oy] = inside(box); g.translate(ox, oy); box = [box[0] + ox, box[1] + oy, box[2] + ox, box[3] + oy]; };       // nothing is drawn out of sight
       g.save(); g.globalAlpha = a; g.setLineDash([]); if (b.type === 'arrow') box = [Math.min(b.x, b.x + b.w), Math.min(b.y, b.y + b.h), Math.max(b.x, b.x + b.w), Math.max(b.y, b.y + b.h)]; if (b.type !== 'math' && b.type !== 'text') keep();
-      if (b.type === 'mask') { g.fillStyle = BG; g.fillRect(b.x, b.y, b.w, b.h); }
+      if (b.type === 'mask') { g.fillStyle = b.c || BG; g.fillRect(b.x, b.y, b.w, b.h); }
       else if (b.type === 'box') { g.beginPath(); g.roundRect(b.x, b.y, b.w, b.h, 14); g.fillStyle = b.c; g.globalAlpha = a * .1; g.fill(); g.globalAlpha = a; g.strokeStyle = b.c; g.lineWidth = 3; g.stroke(); }
       else if (b.type === 'arrow') {
         const x1 = b.x + b.w, y1 = b.y + b.h, t = Math.atan2(b.h, b.w), q = 24; g.strokeStyle = g.fillStyle = b.c; g.lineWidth = 6; g.lineCap = 'round';
@@ -194,11 +201,16 @@ export function createDeck({scenes, i18n, doc}) {
         g.beginPath(); g.moveTo(x1, y1); g.lineTo(x1 - Math.cos(t - .45) * q, y1 - Math.sin(t - .45) * q); g.lineTo(x1 - Math.cos(t + .45) * q, y1 - Math.sin(t + .45) * q); g.fill();
         box = [box[0] - 12, box[1] - 12, box[2] + 12, box[3] + 12];
       } else if (b.type === 'img') {
-        const im = pic(b.src); if (im.complete && im.naturalWidth) { const k = Math.min(b.w / im.naturalWidth, b.h / im.naturalHeight), w = im.naturalWidth * k, h = im.naturalHeight * k; rawDraw.call(g, im, b.x + (b.w - w) / 2, b.y + (b.h - h) / 2, w, h); }
+        const show = (src, q) => { const im = pic(src); if (!im.complete || !im.naturalWidth) return false; const k = Math.min(b.w / im.naturalWidth, b.h / im.naturalHeight), w = im.naturalWidth * k, h = im.naturalHeight * k; g.globalAlpha = a * q; if (q > 0) rawDraw.call(g, im, b.x + (b.w - w) / 2, b.y + (b.h - h) / 2, w, h); return true; };
+        if (!b.pics) show(b.src, 1);
+        else {                                                                 // a picture for each step: the new one fades in over the one before
+          const of = j => { for (; j >= 0; j--) if (b.pics[v.steps[j].uid]) return b.pics[v.steps[j].uid]; return b.src; }, now = of(i), old = i > i0 ? of(i - 1) : now, q = old === now ? 1 : ease(ramp(f, 0, .18));
+          Object.values(b.pics).forEach(pic); if (q < 1 || !show(now, 0)) show(old, 1); show(now, q);
+        }
       } else if (b.type === 'math') {
         const m = mathImg(T(b.text), b.c || STAGE.ink), s = m && m.ok ? Math.min(.442 * (b.s || 48), (W - 2 * PAD) / m.w, (H - 2 * PAD) / m.h) : 0; box = [b.x, b.y, b.x + (s ? m.w * s : 120), b.y + (s ? m.h * s : 60)]; keep(); if (s) rawDraw.call(g, m.img, b.x, b.y, m.w * s, m.h * s);
       } else {
-        const txt = T(b.text), f = fitText(g, txt, q => `${b.b ? 800 : 500} ${q}px ${FONT}`, b.s || 40, b.w || 0, W - PAD - Math.max(b.x, PAD), 1.4), lh = f.s * 1.4, ls = f.ls; wide = f.w; g.fillStyle = b.c || STAGE.ink; g.textBaseline = 'middle'; g.textAlign = b.al || 'left';
+        const txt = T(b.text), f = fitText(g, txt, q => `${b.b ? 800 : b.fw || 500} ${q}px ${b.f || FONT}`, b.s || 40, b.w || 0, W - PAD - Math.max(b.x, PAD), 1.4), lh = f.s * 1.4, ls = f.ls; wide = f.w; g.fillStyle = b.c || STAGE.ink; g.textBaseline = 'middle'; g.textAlign = b.al || 'left';
         const w = wide || Math.max(40, ...ls.map(t => g.measureText(t).width)), ax = b.al === 'center' ? b.x + w / 2 : b.al === 'right' ? b.x + w : b.x;
         box = [b.x, b.y, b.x + w, b.y + lh * ls.length]; keep(); ls.forEach((t, n) => g.fillText(t, ax, b.y + lh * (n + .5)));
       }
@@ -465,6 +477,24 @@ export function createDeck({scenes, i18n, doc}) {
     try { if (has3d && d3) show3d(v, p, dt, {az: 0, el: 0, zoom: 1}); if (d2) { g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H); show2d(sheet, v, st, f, p, 1, dt); } } finally { clock = was; }
     return {g, gl, has3d};
   };
+  // For pages that travel to another deck (carry.js): step i of page v (an entry of buildView) as it is when the step ends, without the items added on
+  // the web except covers and without the part label, k canvas pixels per stage unit. ids = texts and formulas (deck.lateId of a hit) to leave out,
+  // or, with last, to paint after everything else. → {g, hits}
+  let coat = null;
+  deck.lateId = h => lateId(h.kind, h.src, h.at);
+  deck.layer = (v, i, {k = 1, ids = null, last = false} = {}) => {
+    coat = coat || makeDraw(document.createElement('canvas').getContext('2d', {willReadFrequently: true}));
+    const g = coat.g, c = g.canvas, st = {...v.steps[i], i}, f = .97, p = progress(st, f), was = clock, masks = (v.ed.blocks || []).filter(b => b.type === 'mask'), hits = [];
+    c.width = W * k; c.height = H * k; g.fillStyle = BG; g.fillRect(0, 0, c.width, c.height); clock = 6;
+    try {
+      if (v.sc.group && v.sc.cam) { show3d(v, p, 0, {az: 0, el: 0, zoom: 1}); rawDraw.call(g, gl, 0, 0, c.width, c.height); }
+      g.setTransform(k, 0, 0, k, 0, 0); coat.ed = v.ed.edits || null; coat.scope = v.key; coat.hits = hits; coat.late = ids && {ids, run: last ? [] : null};
+      coat.begin(k, p); v.sc.draw && v.sc.draw(coat, p, {clock, dt: 0, step: Math.max(0, st.j)}); coat.end();
+      coat.hits = null; drawBlocks(coat, {...v, ed: {blocks: masks}}, i, f); if (last) coat.late.run.forEach(fn => fn());
+    } finally { clock = was; coat.hits = coat.late = null; }
+    return {g, hits};
+  };
+  deck.preload = list => Promise.all(list.map(s => pic(s).decode().catch(() => {})));      // pictures of added items
   deck.size3d = (w, h) => { if (!w) return resize(); R3.setPixelRatio(1); R3.setSize(w, h, false); };       // no size: back to the size of the stage
   deck.loading = () => [...MATH.values()].some(e => e.w && !e.ok);                                           // formulas that are not there yet
 

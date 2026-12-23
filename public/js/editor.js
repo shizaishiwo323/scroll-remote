@@ -6,6 +6,7 @@
 // doc.trail keeps when and on which step each change was made: ‹ › in the toolbar go through these places, the latest first.
 // A new text, formula, box or arrow starts with the look (size, colour, bold) that was last given to one (styleOf).
 // Ctrl / ⌘ + C, X, V, D copy, cut, paste and duplicate what is selected on the stage, also onto another page (see copyItems).
+// Whole pages are copied in the page overview (overview.js), also into another deck: see carry.js and deck.pageTools below.
 // An arrow is drawn as it is dragged; once selected, the dots at its two ends move its start and its tip.
 // "Find & replace" (Ctrl / ⌘ + F or H) searches the narration (steps, titles, opening), the stage (texts and formulas of all pages) or both.
 // Annotation mode (opts.note) is the same editor on a second document: nothing done there is shown to viewers, it is what the
@@ -14,6 +15,7 @@
 import {pageOrder, movePages, hidePages, clipPages, pastePages, sceneKeys, blockRange, setL, sameSrc, norm, toDyn, editText, findEdit} from './doc.js';
 import {STAGE} from './engine.js';
 import {dots, inkDist, matches, signature} from './shapes.js';
+import * as carry from './carry.js';
 
 const COLORS = [STAGE.ink, STAGE.mark, '#7CC4FF', '#7EE0A1', '#FF8A7A', '#B794F6', '#8E9AAE'];
 const TX = {
@@ -24,7 +26,7 @@ const TX = {
     addStep: '＋ 下面加一步', delStep: '删除这步', addPage: '＋ 后面加一页', delPage: '删除本页', up: '上移本页', down: '下移本页', undone: '已删除，可以撤销', goneP: n => `已删除 ${n} 页，可以撤销`, last: '至少要留一页', noChange: '还没有改动', restore: '恢复', go: '查看', gone: '原文已变，未生效',
     hist: '历史版本', load: '载入', loaded: r => `已载入第 ${r} 版，会自动保存`, conflict: '别的设备已经保存了新版本', theirs: '载入新版本', mine: '用我的覆盖', draft: '已恢复上次没保存的草稿', leave: '还有改动没保存', saveExit: '保存并退出', drop: '放弃改动', fail: e => '自动保存失败，稍后会再试：' + e, retry: '现在重试',
     prev: '上一处', next: '下一处', prevT: '跳到上一处改动，从最近的往回看（快捷键 [）', nextT: '跳到下一处改动（快捷键 ]）', listT: '列出全部改动', places: n => `${n} 处`, noPlace: '还没有可以跳转的改动', lastAt: (p, w, note) => `上次${note ? '批注' : '编辑'}到${p}（${w}）`, goThere: '回到那里', title0: '开头', up1: '正在上传图片…', upFail: e => '图片上传失败：' + e,
-    copy: '复制', cut: '剪切', paste: '粘贴', copied: n => `已复制 ${n} 项，到任何一页按 Ctrl+V 粘贴`, cutN: n => `已剪切 ${n} 项，到任何一页按 Ctrl+V 粘贴`, pasted: n => `已粘贴 ${n} 项`, shot: '正在把图形存成图片…',
+    copy: '复制', cut: '剪切', paste: '粘贴', copied: n => `已复制 ${n} 项，到任何一页按 Ctrl+V 粘贴`, cutN: n => `已剪切 ${n} 项，到任何一页按 Ctrl+V 粘贴`, pasted: n => `已粘贴 ${n} 项`, packing: (k, n) => `正在打包第 ${k} / ${n} 个讲解页，完成前先别切换网页`, packed: n => `已复制 ${n} 页，可以粘贴到这里或别的汇报里`, packBad: e => '只能在本汇报里粘贴，没能放进剪贴板：' + e, early: '切换得太早，页面还没放进剪贴板', putIn: '放进剪贴板', arriving: n => `正在粘贴 ${n} 页…`, arrived: n => `已粘贴 ${n} 页`, noPages: '没有读到页面，请按 Ctrl+V 粘贴', shot: '正在把图形存成图片…',
     noteHint: '批注模式：在这里做的改动和编辑模式一样，但不会生效，只是给 AI 助手的修改要求。AI 助手照着改完后会清掉批注。', noteOld: '这些批注是在汇报的旧版本上做的',
     story: '修改历史', byNote: 'AI 按批注修改', byEdit: '网页编辑', before: '修改前', after: '修改后', pagesN: n => `${n} 页`, asked: '批注要求', none: '（无）', histFail: e => '修改历史没有记下：' + e,
     k: {move: '移动图形', batch: '批量移动 / 修改', batchDel: '批量删除', text: '改大屏文字', math: '改公式', img: '改图片', hide: '删除大屏内容', steps: '改讲稿', stepHide: '删除讲稿步', add: '新增讲稿步', title: '改标题', page: '新增页面', copy: '复制的页面', pageHide: '删除页面', block: '新增', intro: '改开头 / 结尾', order: '调整页面顺序'}, all: '所有页', localNote: '本机模式：只存在这个浏览器里，用“导出”得到 doc.json',
@@ -41,7 +43,7 @@ const TX = {
     addStep: '+ Add a step below', delStep: 'Delete step', addPage: '+ Add a page after', delPage: 'Delete page', up: 'Move page up', down: 'Move page down', undone: 'Deleted; Undo brings it back', goneP: n => `${n} page${n > 1 ? 's' : ''} deleted; Undo brings ${n > 1 ? 'them' : 'it'} back`, last: 'At least one page has to stay', noChange: 'No changes yet', restore: 'Restore', go: 'Show', gone: 'source text changed, not applied',
     hist: 'Earlier versions', load: 'Load', loaded: r => `Version ${r} loaded; it is saved automatically`, conflict: 'Another device saved a newer version', theirs: 'Load the newer one', mine: 'Overwrite with mine', draft: 'Unsaved draft restored', leave: 'There are unsaved changes', saveExit: 'Save and exit', drop: 'Discard', fail: e => 'Could not save, will try again: ' + e, retry: 'Try now',
     prev: 'Previous', next: 'Next', prevT: 'Go to the change before, starting with the latest (key [)', nextT: 'Go to the next change (key ])', listT: 'List all changes', places: n => `${n} place${n === 1 ? '' : 's'}`, noPlace: 'No changes to go to yet', lastAt: (p, w, note) => `Last ${note ? 'annotation' : 'change'}: ${p} (${w})`, goThere: 'Go there', title0: 'opening', up1: 'Uploading the picture…', upFail: e => 'Upload failed: ' + e,
-    copy: 'Copy', cut: 'Cut', paste: 'Paste', copied: n => `${n} copied; Ctrl+V pastes them on any page`, cutN: n => `${n} cut; Ctrl+V pastes them on any page`, pasted: n => `${n} pasted`, shot: 'Turning the shapes into a picture…',
+    copy: 'Copy', cut: 'Cut', paste: 'Paste', copied: n => `${n} copied; Ctrl+V pastes them on any page`, cutN: n => `${n} cut; Ctrl+V pastes them on any page`, pasted: n => `${n} pasted`, packing: (k, n) => `Packing step ${k} of ${n}; stay on this page until it is done`, packed: n => `${n} page${n > 1 ? 's' : ''} copied; paste here or in another deck`, packBad: e => 'Can only be pasted in this deck, the clipboard did not take it: ' + e, early: 'You left too early: the pages are not on the clipboard yet', putIn: 'Put them there', arriving: n => `Pasting ${n} page${n > 1 ? 's' : ''}…`, arrived: n => `${n} page${n > 1 ? 's' : ''} pasted`, noPages: 'No pages found; press Ctrl+V to paste', shot: 'Turning the shapes into a picture…',
     noteHint: 'Annotation mode: the same changes as in edit mode, but none of them is published; they tell the AI assistant what to change, and it clears them when done.', noteOld: 'These annotations were made on an older version of the deck',
     story: 'History', byNote: 'AI, after annotations', byEdit: 'Edited on the page', before: 'Before', after: 'After', pagesN: n => `${n} page${n > 1 ? 's' : ''}`, asked: 'Annotations', none: '(none)', histFail: e => 'History not recorded: ' + e,
     k: {move: 'Moved shape', batch: 'Moved / changed together', batchDel: 'Deleted together', text: 'Stage text', math: 'Formula', img: 'Picture', hide: 'Deleted stage item', steps: 'Narration', stepHide: 'Deleted step', add: 'Added step', title: 'Title', page: 'Added page', copy: 'Copied page', pageHide: 'Deleted page', block: 'Added', intro: 'Opening / ending', order: 'Page order'}, all: 'all pages', localNote: 'Local mode: kept in this browser only; “Export” gives doc.json',
@@ -329,7 +331,7 @@ export async function openEditor(deck, api, onToggle, opts = {}) {
     const items = [], c = {id: rid('c'), key: cur().v.key, n: 0, items, count: P.length};
     for (const [s, h] of P) {
       if (solid(s) && !s.block || inPic(h) && !S2.includes(h)) continue;
-      if (s.block) { const b = blockOf(s); if (!b) continue; const o = clone(b); delete o.id; delete o.from; delete o.until; o.x = Math.round(o.x + (h.ox || 0)); o.y = Math.round(o.y + (h.oy || 0)); items.push(o); continue; }
+      if (s.block) { const b = blockOf(s); if (!b) continue; const o = clone(b); if (o.pics) { o.src = o.pics[cur().st.uid] || o.src; delete o.pics; } for (const k of ['id', 'from', 'until', 'own']) delete o[k]; o.x = Math.round(o.x + (h.ox || 0)); o.y = Math.round(o.y + (h.oy || 0)); items.push(o); continue; }
       const text = h.e && !h.e.hide ? editText(h.e, h.raw, deck.lang) : h.src, at = {x: Math.round(h.box[0]), y: Math.round(h.box[1])};
       if (s.kind === 'text') items.push({type: 'text', text, s: Math.round(h.size || 40), c: h.color, w: h.wide ? Math.round(h.wide) + 2 : 0, ...at});
       else if (s.kind === 'math') items.push({type: 'math', text, s: Math.round(h.size || 40), c: h.color, ...at});
@@ -525,6 +527,7 @@ export async function openEditor(deck, api, onToggle, opts = {}) {
     });
     say(t().undone, [[t().undo, () => travel(undo, redo)]]);
   }
+  let packs = 0;                                                                                // counts the copies of pages: a new one stops the one before
   const delPage = vi => deck.pageTools.remove([deck.VIEW[vi].key]);
   function addPage(after) {
     const id = rid('p'), s = rid('s');
@@ -538,6 +541,30 @@ export async function openEditor(deck, api, onToggle, opts = {}) {
     remove(keys) { if (keys.length >= deck.VIEW.length) { say(t().last); return false; } select(null); commit(() => hidePages(doc, keys)); say(t().goneP(keys.length), [[t().undo, () => travel(undo, redo)]]); return true; },
     clip: keys => clipPages(deck.scenes, doc, keys),
     paste(clip, after) { let ids; commit(() => { ids = pastePages(deck.scenes, doc, clip, after, () => rid('p')); }); return ids; },
+    // copy: at once for this deck (the result), and a moment later on the system clipboard for other decks
+    copy(keys) {
+      const c = {id: rid('k'), list: clipPages(deck.scenes, doc, keys), busy: true}, n = c.list.length, me = ++packs, old = () => me !== packs || closed;
+      const p = carry.pack(deck, doc, keys, c.id, (k, m) => { if (!old()) say(t().packing(Math.min(k + 1, m), m), [], true); }, old); p.catch(() => {});
+      const send = () => (navigator.clipboard && window.ClipboardItem ? carry.toClipboard(p) : p.then(() => { throw new Error('no clipboard'); })).then(() => { if (!old()) say(t().packed(n)); }, async e => {
+        const bad = await p.then(() => null, q => q); if (old()) return;                         // was it the packing or the clipboard?
+        if (!bad && e.name === 'NotAllowedError') say(t().early, [[t().putIn, send]], true); else { console.error('copy pages', bad || e); say(t().packBad((bad || e).message || e), [], true); }
+      });
+      send().finally(() => { c.busy = false; }); return c;
+    },
+    async arrive(q) {                                                                           // a pack from the clipboard: from this deck its pages stay alive, from another one they come as pictures and texts
+      const own = deck.overview.clip; let L = own.id === q.id ? own.list : q.from === carry.HERE && Array.isArray(q.own) ? q.own : null;
+      if (!L) {
+        say(t().arriving(q.pages.length), [], true);
+        try { L = await carry.unpack(q, api.upload); await deck.preload(carry.picturesOf(L)); } catch (e) { console.error('paste pages', e); if (!closed) say(t().upFail(e.message || e), [], true); return; }
+        if (closed) return;
+      }
+      if (P) unpeek(); select(null); deck.overview.paste(L); say(t().arrived(L.length), [[t().undo, () => travel(undo, redo)]]);
+    },
+    async button() {                                                                            // the "Paste" button: reading the clipboard asks for permission once, so only when it is needed
+      const own = deck.overview.clip, ok = await navigator.permissions.query({name: 'clipboard-read'}).then(r => r.state === 'granted', () => false);
+      const q = own.busy || (own.list.length && !ok) ? null : await carry.fromClipboard().catch(() => null); if (closed) return;
+      if (q) this.arrive(q); else if (own.list.length) deck.overview.paste(); else say(t().noPages);
+    },
   };
   const focusStep = k => { if (k < 0) return; deck.jump(k + 1); requestAnimationFrame(() => { const p = deck.stepEls[k] && deck.stepEls[k].querySelector('p'); if (p) { p.focus({preventScroll: true}); getSelection().selectAllChildren(p); } }); };
   const editable = (n, get, set, tex, write) => {                                               // write(text) changes the document only: what is typed is saved while typing, not only when the field is left
@@ -662,7 +689,7 @@ export async function openEditor(deck, api, onToggle, opts = {}) {
     const drop = (L, i) => () => commit(() => L.splice(L.indexOf(i), 1));
     Object.keys(doc.intro || {}).forEach(k => out.push({ids: [idOf('i', '', k)], k: x.k.intro, s: cut(doc.intro[k]), undo: () => commit(() => delete doc.intro[k])}));
     if (doc.order) out.push({ids: [idOf('o', '')], k: x.k.order, s: '', undo: () => commit(() => delete doc.order)});
-    Object.entries(doc.pages || {}).forEach(([k, p]) => { if (!(doc.scenes[k] || {}).hide) out.push({ids: [idOf('p', k), ...(p.of == null ? [idOf('n', k), ...(p.steps || []).map(s => idOf('s', k, s.id))] : [])], key: k, k: p.of == null ? x.k.page : x.k.copy, s: cut(nameOf(p)), gone: p.of != null && !sceneKeys(deck.scenes).includes(p.of), del: true, undo: () => commit(() => { delete doc.pages[k]; delete doc.scenes[k]; if (doc.order) doc.order = doc.order.filter(q => q !== k); })}); });
+    Object.entries(doc.pages || {}).forEach(([k, p]) => { if (!(doc.scenes[k] || {}).hide) out.push({ids: [idOf('p', k), ...(p.of == null ? [idOf('n', k), ...(p.steps || []).map(s => idOf('s', k, s.id)), ...((doc.scenes[k] || {}).blocks || []).filter(b => b.own).map(b => idOf('b', k, b.id))] : [])], key: k, k: p.of == null ? x.k.page : x.k.copy, s: cut(nameOf(p)), gone: p.of != null && !sceneKeys(deck.scenes).includes(p.of), del: true, undo: () => commit(() => { delete doc.pages[k]; delete doc.scenes[k]; if (doc.order) doc.order = doc.order.filter(q => q !== k); })}); });
     for (const [key, e] of Object.entries(doc.scenes)) {
       const at = title(key), vi = deck.VIEW.findIndex(v => v.key === key), v = deck.VIEW[vi], seen = new Set();
       if (e.hide) { out.push({ids: [idOf('h', key)], k: x.k.pageHide, at, s: '', undo: () => commit(() => delete e.hide)}); continue; }
@@ -678,7 +705,7 @@ export async function openEditor(deck, api, onToggle, opts = {}) {
         if (L.length > 1) out.push({ids: L.map(q => idOf('e', key, q.id)), key, at, k: s.hide ? x.k.batchDel : x.k.batch, s: cut(x.items(L.length) + (words ? ' · ' + words : '')), gone: L.every(gone), undo: () => commit(() => { e.edits = e.edits.filter(q => !L.includes(q)); })});
         else out.push({ids: [idOf('e', key, s.id)], key, at, k: s.hide ? x.k.hide : solid(s) ? x.k.move : x.k[s.kind], s: solid(s) ? x[s.kind].split(/[：:]/)[0] : cut(s.hide || s.text == null ? s.src : s.text), gone: gone(s), undo: drop(e.edits, s)});
       }
-      (e.blocks || []).forEach(s => out.push({ids: [idOf('b', key, s.id)], key, at, k: x.k.block + ' · ' + x[s.type], s: cut(s.text || ''), del: true, undo: drop(e.blocks, s)}));
+      (e.blocks || []).filter(s => !s.own || !(doc.pages || {})[key]).forEach(s => out.push({ids: [idOf('b', key, s.id)], key, at, k: x.k.block + ' · ' + x[s.type], s: cut(s.text || ''), del: true, undo: drop(e.blocks, s)}));
     }
     const T = doc.trail || {}, R = recsOf(doc);
     for (const [id, r] of theirs) if (r.t === 'b' && T[id] && !R.has(id)) { const b = JSON.parse(r.j); R.set(id, r); out.push({ids: [id], key: r.key, at: title(r.key), k: x.k.hide, s: cut(b.text || x[b.type]), undo: () => commit(() => list(r.key, 'blocks').push(b))}); }
@@ -902,7 +929,9 @@ export async function openEditor(deck, api, onToggle, opts = {}) {
     if (d && !e.target.closest('.bar')) { stop(); if (!e.repeat) snap(); const q = e.shiftKey ? 20 : 2; shift(grip(), d[0] * q, d[1] * q); }
   };
   const onPaste = e => {
-    if (typing(e)) return; const D = e.clipboardData, f = [...(D && D.files || [])].find(f => f.type.startsWith('image/')); if (f) { e.preventDefault(); addImage(f); return; }
+    if (typing(e) || P) return; const D = e.clipboardData, ov = deck.overview, q = ov && !ov.clip.busy && D ? carry.read(D.getData('text/html')) : null;
+    if (q) { e.preventDefault(); deck.pageTools.arrive(q); return; } if (ov && ov.has(e.target) && ov.clip.list.length) { e.preventDefault(); ov.paste(); return; }
+    const f = [...(D && D.files || [])].find(f => f.type.startsWith('image/')); if (f) { e.preventDefault(); addImage(f); return; }
     const s = D ? D.getData('text/plain') : ''; if (clip && (!s || s.startsWith(MARK))) { e.preventDefault(); pasteItems(); return; }
     if (s && s.trim() && !s.startsWith(MARK)) { e.preventDefault(); addBlock({type: 'text', text: s.trim().slice(0, 4000), w: 0, ...styleOf('text')}); }       // text from elsewhere: a new text
   };

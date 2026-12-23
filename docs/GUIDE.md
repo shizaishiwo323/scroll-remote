@@ -121,7 +121,14 @@ The button at the top left opens a column of thumbnails. It takes the place of t
 | Change the order | Drag a thumbnail to where the blue line shows; selected pages move together, Esc cancels |
 | Select several pages | Shift + click for a range, Ctrl / ⌘ + click to add or take out one, Ctrl / ⌘ + A for all |
 | Delete | Delete, or the button at the top of the column |
-| Copy and paste | Ctrl / ⌘ + C, V (X cuts, D duplicates), or the buttons; pages are pasted after the selected one |
+| Copy and paste | Ctrl / ⌘ + C, V (X cuts, D duplicates), or the buttons; pages are pasted after the selected one. Also into another deck |
+
+**Pages into another deck.** Copy the pages here, wait for "… pages copied" (about a quarter of a second per step), open the other deck, press "Edit" and paste with Ctrl / ⌘ + V. Both decks need this version of the editor; the pages go through the system clipboard, so the decks need no connection to each other.
+
+- Titles, narration and steps come along one to one. Texts and formulas on the stage can still be edited. Curves, photos and 3D become a sharp picture for each step (one item: moving or deleting it affects all steps), which fades over from step to step.
+- What moves inside a step (a curve being drawn, a turning model) stands still in the other deck, because the code that draws it stays behind. Numbers on axes belong to the picture. The part label at the top left and links below a step are not copied.
+- A deck with another stage colour: the page keeps its own colour.
+- Pasting in the same deck, also in another tab of it, keeps everything alive as before. Leaving the page before the packing is done: come back and press "Put them there".
 
 **What changed last.** Whoever may edit sees coloured frames in the column: orange = changed in the last round, green = new. A round is one time of editing on the page (edits less than two hours apart count as one) or one entry recorded with `tools/history.mjs`; pages changed while you are editing are marked at once. The time is in the tooltip.
 
@@ -187,7 +194,7 @@ npx wrangler secret put ADMIN_KEY         # enter a random string, ≥16 charact
 `wrangler.jsonc` also takes your own domain (`routes`), the longest lifetime `MAX_HOURS` and random screen domains `SCREEN_HOSTS`. Note: don’t `export` plain constants from the entry module (Workers treats named exports as entry points and requests hang).
 
 ```
-public/            static pages (engine.js · remote.js · scenes.js · doc.js edit document and plain text · shapes.js finds drawn shapes · edit.js / editor.js the editor · overview.js the page overview · export.js / pptx.js / trace.js / ooxml.js PowerPoint export)
+public/            static pages (engine.js · remote.js · scenes.js · doc.js edit document and plain text · shapes.js finds drawn shapes · edit.js / editor.js the editor · overview.js the page overview · carry.js pages copied into another deck · export.js / pptx.js / trace.js / ooxml.js PowerPoint export)
 public/shots/      screenshot of every step (made by tools/shots.mjs)
 tools/             export-text.mjs full text · export-pptx.mjs PowerPoint · shots.mjs screenshots · test.mjs tests · notes.mjs annotations · history.mjs change history (site.mjs, annotations.mjs: shared)
 public/vendor/     three.js r170 · fflate 0.8.4 · mp4-muxer 5.2.2 (all MIT)

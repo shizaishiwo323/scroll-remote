@@ -127,7 +127,14 @@ node tools/notes.mjs   --url "<链接>" --clear                 # 批注处理�
 | 调整顺序 | 按住缩略图拖到蓝线的位置；选中多页时一起移动，Esc 取消 |
 | 选多页 | Shift + 点击选连续的一段，Ctrl / ⌘ + 点击逐个加选或去掉，Ctrl / ⌘ + A 全选 |
 | 删除 | Delete，或栏顶的“删除” |
-| 复制、粘贴 | Ctrl / ⌘ + C、V（剪切用 X，原地再来一份用 D），或栏顶的按钮；粘贴在选中页的后面 |
+| 复制、粘贴 | Ctrl / ⌘ + C、V（剪切用 X，原地再来一份用 D），或栏顶的按钮；粘贴在选中页的后面。也能粘贴到另一个汇报 |
+
+**把页面粘贴到另一个汇报。** 在这个汇报里复制，等到出现“已复制 N 页，可以粘贴到这里或别的汇报里”（每个讲解页约四分之一秒），再打开另一个汇报，点“编辑”，按 Ctrl / ⌘ + V。两个汇报都要是带这个功能的版本；页面经过系统剪贴板，两个网站之间不需要任何连接。
+
+- 标题、讲稿和讲解页一一对应地带过去。大屏上的文字和公式仍然可以改。曲线、照片和 3D 模型变成每个讲解页一张的高清图片（算一个元素，移动或删除时所有讲解页一起变），翻讲解页时渐变过渡。
+- 讲解页内部的动画（曲线逐渐画出、模型转动）到了另一个汇报就静止，因为画它的代码不跟着走。坐标轴上的数字留在图片里。左上角的章节名和讲稿下面的链接不带走。
+- 两个汇报大屏底色不同时，页面保留自己的底色。
+- 在同一个汇报里粘贴（包括它的另一个标签页）和以前一样，动画都在。没等打包完就切走了：回到原网页点“放进剪贴板”。
 
 **上次改了哪些页。** 能编辑的人在缩略图栏里会看到彩色边框：橙色 = 上一轮改动过，绿色 = 上一轮新增。一轮是指一次网页编辑（相隔不到两小时的几次算一轮），或者 `tools/history.mjs` 记下的一次修改；正在编辑时改到的页面会马上标出来。鼠标停在缩略图上可以看到时间。
 
@@ -186,7 +193,7 @@ npx wrangler secret put ADMIN_KEY         # 输入一串 ≥16 位的随机字�
 `wrangler.jsonc` 里可以配自己的域名（`routes`）、最长有效期 `MAX_HOURS`、随机放映域名 `SCREEN_HOSTS`。注意：入口模块不要 `export` 普通常量（Workers 会把具名导出当入口，导致请求挂起）。
 
 ```
-public/            静态页面（engine.js 引擎 · remote.js 遥控与放映 · scenes.js 演示内容 · doc.js 编辑文档与纯文本 · shapes.js 识别画出来的图形 · edit.js / editor.js 编辑器 · overview.js 缩略图栏 · export.js / pptx.js / trace.js / ooxml.js 导出 PPT）
+public/            静态页面（engine.js 引擎 · remote.js 遥控与放映 · scenes.js 演示内容 · doc.js 编辑文档与纯文本 · shapes.js 识别画出来的图形 · edit.js / editor.js 编辑器 · overview.js 缩略图栏 · carry.js 把页面带到另一个汇报 · export.js / pptx.js / trace.js / ooxml.js 导出 PPT）
 public/shots/      每一步的截图（tools/shots.mjs 生成）
 tools/             export-text.mjs 导出全文 · export-pptx.mjs 导出 PPT · shots.mjs 截图 · test.mjs 测试 · notes.mjs 读取和清除批注 · history.mjs 修改历史（site.mjs、annotations.mjs 共用）
 public/vendor/     three.js r170 · fflate 0.8.4 · mp4-muxer 5.2.2（都是 MIT）

@@ -90,6 +90,12 @@ test('annotations in words: added, moved and deleted items, narration, new pages
   assert.match(by('p1')[0], /新加一页，标题「P」，讲稿：「say」/);
   assert.deepEqual(describeNotes(base, base), []);
 });
+test('a page from another deck: its items come with it, only what is added afterwards is an annotation; a picture per step', () => {
+  const doc = {}, clip = [{page: {title: 'X', steps: [{id: 's0', text: 'one'}, {id: 's1', text: 'two'}]}, ed: {blocks: [{id: 'c0', own: 1, type: 'img', x: 0, y: 0, w: 9, h: 9, src: 'api/asset/1', pics: {s0: 'api/asset/1', s1: 'api/asset/2'}}, {id: 'c1', own: 1, type: 'text', x: 5, y: 5, text: 'label', from: 's1'}]}}];
+  const [k] = pastePages(S, doc, clip, 'A', () => 'p9'), v = buildView(S, doc); assert.deepEqual(keys(v), ['A', 'p9', '乙', 'A#2']); assert.equal(texts(v)[1], 'one two'); assert.ok(v[1].custom);
+  const o = outline({title: 't', h1: 'h', scenes: S}, doc, {lang: 'en'}).scenes[1]; assert.deepEqual(o.steps.map(s => s.rows), [[], ['label']]); assert.deepEqual(o.steps[0].imgs, ['api/asset/1']);
+  doc.scenes[k].blocks.push({id: 'b', type: 'text', x: 1, y: 1, text: 'mine'}); const items = describeNotes({}, doc).find(p => p.key === k).items; assert.equal(items.length, 2); assert.match(items[1], /mine/);
+});
 
 test('last round of changes: new, changed, renamed, deleted; edits close together are one round', () => {
   const H = 36e5, chg = (key, o) => ({key, before: 'a', after: 'b', ...o}), add = (key, afterText = key + ' some text') => ({key, before: null, after: 'b', beforeText: '', afterText}), del = (key, beforeText) => ({key, before: 'a', after: null, beforeText, afterText: ''});
