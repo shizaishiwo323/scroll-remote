@@ -1,0 +1,23 @@
+/* White theme, for reports: black on white, exactly two font sizes (--l titles, --s everything else), no helper text.
+   Link it after style.css. A theme of your own: copy this file, and set --stage, --stage-ink and --stage-mark for the stage. */
+:root{--bg:#FFFFFF;--panel:#FFFFFF;--ink:#111111;--dim:#111111;--line:rgba(0,0,0,.18);--gold:#111111;--stage:#FFFFFF;--stage-ink:#111111;--stage-mark:#C0392B;--s:clamp(17px,1.25vw,28px);--l:clamp(27px,1.97vw,44px);color-scheme:light}
+body,body :not(h1):not(h2):not(h2 *){font-size:var(--s)}
+h1,h2,.intro h1,.chap h2,.ppanel h3{font-size:var(--l)!important}
+.ppanel *,.edpop *,.edbar *,.edlog *,.edstory *,.edfind *,.topbar *,.wit,.bartip,.expbar *,.pinfo *,.sdead *,.slink,.step p,.intro .sub,.end,.sstat{font-size:var(--s)!important}
+.howto,.chap .n,.pinfo .pn,.end:empty{display:none!important}
+/* page progress: title on the left, "step / total" at the lower right (click it to jump) */
+.tlrow,.tlrow *,.pinfo .pc{font-family:inherit!important;font-size:var(--s)!important;color:#111111}
+.tlrow .cnt{font-weight:700;white-space:nowrap}
+.pgcnt:hover,.pgcnt:focus-visible{background:rgba(0,0,0,.07)}
+.hud button,.tbtn,.ppanel button,.expbar button,.topbar,.ppanel,.edpop,.edlog,.bartip{background:#FFFFFF}
+.ppanel input,.wheel,.edpop textarea,.edpop select,.pgin{background:#FFFFFF}
+.wheel::after{background:linear-gradient(#FFFFFF,rgba(255,255,255,0) 38%,rgba(255,255,255,0) 62%,#FFFFFF)}
+.wheel::before{background:rgba(0,0,0,.08)}
+.pbtn,.tbtn.pri,.ppanel button.pri{background:#111111!important;color:#FFFFFF!important}
+.pbtn.on{background:#FFFFFF!important;color:#111111!important;border-color:#111111!important}
+.ppanel .st b,.ppanel .exps.dead b{color:#111111}
+.seg{background:rgba(0,0,0,.1)}.seg.done{background:rgba(0,0,0,.38)}.seg.cur{background:rgba(0,0,0,.7)}
+.head{box-shadow:0 0 0 3px #FFFFFF,0 1px 6px rgba(0,0,0,.35)}
+.step p{line-height:1.75}
+.sdead,body.screen,body.screen .stagewrap,body.expand .expbg{background:#FFFFFF}
+@media (max-width:860px){.step.on p{color:#111111}}

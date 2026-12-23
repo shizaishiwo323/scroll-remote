@@ -10,6 +10,9 @@ import {watch} from './shapes.js';
 
 export const W = 1920, H = 1080;
 export const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+// colours of the stage come from the style sheet (--stage, --stage-ink, --stage-mark; see white.css), so that a theme never touches the scripts
+const css = (n, or) => (typeof getComputedStyle === 'function' && getComputedStyle(document.documentElement).getPropertyValue(n).trim()) || or;
+export const STAGE = {bg: css('--stage', '#05080D'), ink: css('--stage-ink', '#EEF2F8'), mark: css('--stage-mark', '#F2C14E')};
 export const lerp = (a, b, k) => a + (b - a) * k;
 export const ease = k => { k = clamp(k); return k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2; };
 export const ramp = (p, a, b) => clamp((p - a) / (b - a));   // 0 before a, 1 after b
@@ -68,7 +71,7 @@ export function createDeck({scenes, i18n, doc}) {
   const R3 = new THREE.WebGLRenderer({canvas: gl, antialias: true, powerPreference: 'high-performance'});
   R3.toneMapping = THREE.ACESFilmicToneMapping; R3.outputColorSpace = THREE.SRGBColorSpace;
   const cam = new THREE.PerspectiveCamera(32, W / H, .05, 200);
-  const S3 = new THREE.Scene(); S3.background = new THREE.Color('#05080D');
+  const S3 = new THREE.Scene(); S3.background = new THREE.Color(STAGE.bg);
   S3.environment = new THREE.PMREMGenerator(R3).fromScene(new RoomEnvironment(), .04).texture;
   S3.add(new THREE.HemisphereLight(0xcfe3ff, 0x0b0e16, .55));
   const key = new THREE.DirectionalLight(0xffffff, 2.2); key.position.set(2, 3, 2.5); S3.add(key);
@@ -123,7 +126,7 @@ export function createDeck({scenes, i18n, doc}) {
     const d = {
       g, W, H, T, ed: null, hits: null, scope: null, p: null, dry: false, begin(u, p) { unit = u; d.p = p; w2.begin(u); }, end() { w2.end(); },
       text(s, x, y, o = {}) {
-        const raw = s; let sz = o.s || 40, c = o.c || '#EEF2F8', e = null; s = T(s);
+        const raw = s; let sz = o.s || 40, c = o.c || STAGE.ink, e = null; s = T(s);
         if (d.ed) { e = findEdit(d.ed, 'text', raw, () => at(x, y)); if (e) { if (e.hide) return; s = editText(e, raw, LANG); sz *= e.k || 1; c = e.c || c; } }
         const al = clamp(o.alpha ?? 1), font = q => `${o.w || 600} ${q}px ${o.f || FONT}`; let ls = [s], wide = 0, dx = 0, dy = 0;
         const boxAt = () => { const w = Math.max(wide, ...ls.map(t => g.measureText(t).width)), x0 = o.a === 'center' ? x - w / 2 : o.a === 'right' ? x - w : x, t = o.b === 'top' ? 0 : o.b === 'alphabetic' || o.b === 'bottom' ? -sz : -sz * .6; return [x0, y + t, x0 + w, y + t + sz * 1.2 + (ls.length - 1) * sz * 1.35]; };
@@ -146,7 +149,7 @@ export function createDeck({scenes, i18n, doc}) {
       // LaTeX on the stage: MathJax renders each formula once to a self-contained SVG image.
       // x, y = anchor; o.s = font size in px, o.a = left | center | right, o.c = colour. Returns the width drawn (0 until ready).
       math(tex, x, y, o = {}) {
-        const raw = tex; let k = 1, c = o.c || '#EEF2F8', e = null;
+        const raw = tex; let k = 1, c = o.c || STAGE.ink, e = null;
         if (d.ed) { e = findEdit(d.ed, 'math', raw, () => at(x, y)); if (e) { if (e.hide) return 0; tex = editText(e, raw, LANG); k = e.k || 1; c = e.c || c; } }
         const m = mathImg(tex, c); if (!m || !m.ok) return 0;
         if (e) k *= Math.min(1, (W - 2 * PAD) / (m.w * .442 * (o.s || 40) * k));
@@ -157,7 +160,7 @@ export function createDeck({scenes, i18n, doc}) {
         if (d.hits) hit('math', raw, e, x, y, b, a, {size: (o.s || 40) * k, color: c, dx, dy});
         return w;
       },
-      mathW(tex, s = 40) { const e = d.ed && findEdit(d.ed, 'math', tex, () => [-1e4, -1e4]), m = mathImg(e ? editText(e, tex, LANG) : tex, '#EEF2F8'); return m && m.ok ? m.w * .442 * s * (e && e.k || 1) : 0; },
+      mathW(tex, s = 40) { const e = d.ed && findEdit(d.ed, 'math', tex, () => [-1e4, -1e4]), m = mathImg(e ? editText(e, tex, LANG) : tex, STAGE.ink); return m && m.ok ? m.w * .442 * s * (e && e.k || 1) : 0; },
       toScreen(v3) { const p = v3.clone().project(cam); return [(p.x + 1) / 2 * W, (1 - p.y) / 2 * H]; },
     };
     g.drawImage = (im, ...r) => {                                              // pictures from files are editable too
@@ -173,7 +176,7 @@ export function createDeck({scenes, i18n, doc}) {
   const draw = makeDraw(g);
 
   // Stage items added on the web, drawn over the page: text | math | img | box | arrow | mask (covers what is below it).
-  const PICS = new Map(), BG = '#05080D';
+  const PICS = new Map(), BG = STAGE.bg;
   const pic = src => { let im = PICS.get(src); if (!im) { im = new Image(); im.src = src; PICS.set(src, im); } return im; };
   function drawBlocks(d, v, i, f) {
     const list = v.ed.blocks; if (!list || !list.length) return; const g = d.g;
@@ -192,9 +195,9 @@ export function createDeck({scenes, i18n, doc}) {
       } else if (b.type === 'img') {
         const im = pic(b.src); if (im.complete && im.naturalWidth) { const k = Math.min(b.w / im.naturalWidth, b.h / im.naturalHeight), w = im.naturalWidth * k, h = im.naturalHeight * k; rawDraw.call(g, im, b.x + (b.w - w) / 2, b.y + (b.h - h) / 2, w, h); }
       } else if (b.type === 'math') {
-        const m = mathImg(T(b.text), b.c || '#EEF2F8'), s = m && m.ok ? Math.min(.442 * (b.s || 48), (W - 2 * PAD) / m.w, (H - 2 * PAD) / m.h) : 0; box = [b.x, b.y, b.x + (s ? m.w * s : 120), b.y + (s ? m.h * s : 60)]; keep(); if (s) rawDraw.call(g, m.img, b.x, b.y, m.w * s, m.h * s);
+        const m = mathImg(T(b.text), b.c || STAGE.ink), s = m && m.ok ? Math.min(.442 * (b.s || 48), (W - 2 * PAD) / m.w, (H - 2 * PAD) / m.h) : 0; box = [b.x, b.y, b.x + (s ? m.w * s : 120), b.y + (s ? m.h * s : 60)]; keep(); if (s) rawDraw.call(g, m.img, b.x, b.y, m.w * s, m.h * s);
       } else {
-        const txt = T(b.text), f = fitText(g, txt, q => `${b.b ? 800 : 500} ${q}px ${FONT}`, b.s || 40, b.w || 0, W - PAD - Math.max(b.x, PAD), 1.4), lh = f.s * 1.4, ls = f.ls; wide = f.w; g.fillStyle = b.c || '#EEF2F8'; g.textBaseline = 'middle'; g.textAlign = b.al || 'left';
+        const txt = T(b.text), f = fitText(g, txt, q => `${b.b ? 800 : 500} ${q}px ${FONT}`, b.s || 40, b.w || 0, W - PAD - Math.max(b.x, PAD), 1.4), lh = f.s * 1.4, ls = f.ls; wide = f.w; g.fillStyle = b.c || STAGE.ink; g.textBaseline = 'middle'; g.textAlign = b.al || 'left';
         const w = wide || Math.max(40, ...ls.map(t => g.measureText(t).width)), ax = b.al === 'center' ? b.x + w / 2 : b.al === 'right' ? b.x + w : b.x;
         box = [b.x, b.y, b.x + w, b.y + lh * ls.length]; keep(); ls.forEach((t, n) => g.fillText(t, ax, b.y + lh * (n + .5)));
       }
@@ -287,7 +290,7 @@ export function createDeck({scenes, i18n, doc}) {
     deck.jump(k + 1, .97); const t0 = performance.now(), cb = () => {
       const t = performance.now() - t0; if (t < 550 || (t < 8000 && [...MATH.values()].some(e => e.w && !e.ok))) return;      // fade-in over, formulas loaded
       deck.onFrames.splice(deck.onFrames.indexOf(cb), 1); const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = w; c.height = Math.round(w * H / W);
-      x.fillStyle = '#05080D'; x.fillRect(0, 0, c.width, c.height); x.drawImage(gl, 0, 0, c.width, c.height); x.drawImage(ov, 0, 0, c.width, c.height); done(c.toDataURL('image/webp', .82));
+      x.fillStyle = STAGE.bg; x.fillRect(0, 0, c.width, c.height); x.drawImage(gl, 0, 0, c.width, c.height); x.drawImage(ov, 0, 0, c.width, c.height); done(c.toDataURL('image/webp', .82));
     };
     deck.onFrames.push(cb);
   });
@@ -480,12 +483,12 @@ export function createDeck({scenes, i18n, doc}) {
     let gl3 = null; has3d = false;
     if (sc.group && sc.cam) {
       const r = show3d(v, p, dt, U); gl3 = r.gl3; has3d = r.has;
-    } else { R3.setClearColor('#05080D'); R3.clear(); }
+    } else { R3.setClearColor(STAGE.bg); R3.clear(); }
     // 2D overlay
     const s2 = ov.width / W; g.setTransform(s2, 0, 0, s2, 0, 0); g.clearRect(0, 0, W, H);
     if (draw.hits) { draw.hits = []; if (has3d) draw.hits.push({kind: 'gl', src: '3d', e: gl3, at: [0, 0], box: boxOf(sc.group), a: 1, scope: v.key}); }
     show2d(draw, v, st, f, p, s2, dt);
-    if (fadeT < 1) { g.globalAlpha = 1 - fadeT; g.fillStyle = '#05080D'; g.fillRect(0, 0, W, H); g.globalAlpha = 1; }
+    if (fadeT < 1) { g.globalAlpha = 1 - fadeT; g.fillStyle = STAGE.bg; g.fillRect(0, 0, W, H); g.globalAlpha = 1; }
     stage.classList.toggle('grab', has3d); for (const b of ['bReset', 'bIn', 'bOut']) $(b).hidden = !has3d;
     // narration / timeline
     if (pos.k !== prevK) {

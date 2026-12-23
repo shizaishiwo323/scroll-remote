@@ -49,6 +49,10 @@ const myScene = {
 
 没有 `setup/cam` 的场景就是纯 2D（曲线、示意图）。`ramp(p, a, b)`、`ease()` 用来把一段进度映射成动画。
 
+## 颜色和主题
+
+网页和大屏的颜色都来自 CSS 变量。大屏用三个：`--stage`（底色）、`--stage-ink`（`d.text`、`d.math` 的默认字色）、`--stage-mark`（编辑器里的强调色）。`public/white.css` 是现成的白底主题，适合做汇报：在 `index.html` 里排在 `style.css` 后面即可。想要自己的主题，就复制这个文件来改；不要改 `engine.js` 和 `editor.js`，这样 Scroll Remote 出了新版可以直接覆盖。
+
 ## 说法：讲解页和页面
 
 - **讲解页**：讲稿的一步，也就是右下角计数里的数字，例如 `12 / 40` 是第 12 个讲解页，一共 40 个。数字大的那个。

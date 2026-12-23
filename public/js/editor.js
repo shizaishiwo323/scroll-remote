@@ -12,9 +12,10 @@
 // AI assistant is asked to change. Saving in edit mode adds pictures of the changed pages, before and after, to the change history.
 // Every change goes through commit() / touch(), which mutate a copy of the edit document (format: see doc.js).
 import {pageOrder, movePages, hidePages, clipPages, pastePages, sceneKeys, blockRange, setL, sameSrc, norm, toDyn, editText, findEdit} from './doc.js';
+import {STAGE} from './engine.js';
 import {dots, inkDist, matches, signature} from './shapes.js';
 
-const COLORS = ['#EEF2F8', '#F2C14E', '#7CC4FF', '#7EE0A1', '#FF8A7A', '#B794F6', '#8E9AAE'];
+const COLORS = [STAGE.ink, STAGE.mark, '#7CC4FF', '#7EE0A1', '#FF8A7A', '#B794F6', '#8E9AAE'];
 const TX = {
   zh: {text: '文字', math: '公式', img: '图片', box: '方框', arrow: '箭头', mask: '遮挡', step: '讲稿步', page: '新页', undo: '撤销', redo: '重做', log: '改动记录', exp: '导出', save: '保存', saving: '保存中…', saved: '已保存',
     hint: '在大屏空白处按住拖动可以框选，再一起拖动、按 Delete 删除，或 Ctrl+C / X 复制剪切后到任何一页 Ctrl+V 粘贴；点一下选一个，Shift 加选，双击改字。左边的讲稿和标题直接点开就能改。',

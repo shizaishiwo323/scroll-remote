@@ -43,6 +43,10 @@ const myScene = {
 
 A scene without `setup` / `cam` is pure 2D (curves, diagrams). Use `ramp(p, a, b)` and `ease()` to map a stretch of progress to an animation.
 
+## Colours and themes
+
+The page and the stage take their colours from CSS variables. Stage: `--stage` (background), `--stage-ink` (default colour of `d.text` and `d.math`), `--stage-mark` (accent offered in the editor). `public/white.css` is a ready white theme for reports: link it after `style.css` in `index.html`. For a theme of your own, copy that file; `engine.js` and `editor.js` stay as they are, so a new version of Scroll Remote can simply replace them.
+
 ## Words: step and page
 
 - **Step** (讲解页): one step of the narration, the number in the counter at the bottom right: `12 / 40` is step 12 of 40. The larger number.
