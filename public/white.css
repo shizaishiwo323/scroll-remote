@@ -9,7 +9,7 @@ h1,h2,.intro h1,.chap h2,.ppanel h3{font-size:var(--l)!important}
 .tlrow,.tlrow *,.pinfo .pc{font-family:inherit!important;font-size:var(--s)!important;color:#111111}
 .tlrow .cnt{font-weight:700;white-space:nowrap}
 .pgcnt:hover,.pgcnt:focus-visible{background:rgba(0,0,0,.07)}
-.hud button,.tbtn,.ppanel button,.expbar button,.topbar,.ppanel,.edpop,.edlog,.bartip{background:#FFFFFF}
+.hud button,.tbtn,.ppanel button,.expbar button,.topbar,.ppanel,.edpop,.edlog,.bartip,.sstat{background:#FFFFFF}
 .ppanel input,.wheel,.edpop textarea,.edpop select,.pgin{background:#FFFFFF}
 .wheel::after{background:linear-gradient(#FFFFFF,rgba(255,255,255,0) 38%,rgba(255,255,255,0) 62%,#FFFFFF)}
 .wheel::before{background:rgba(0,0,0,.08)}

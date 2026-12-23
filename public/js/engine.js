@@ -39,6 +39,8 @@ export function createDeck({scenes, i18n, doc}) {
   const QS = new URLSearchParams(location.search);
   const MODE = QS.has('s') || QS.has('screen') ? 'screen' : 'normal';
   if (MODE === 'screen') document.body.classList.add('screen');
+  const CONTROL = MODE === 'normal' && !QS.has('k') && /^[A-Za-z0-9]{4,16}$/.test(QS.get('room') || '') && /^[A-Za-z0-9]{8,64}$/.test(QS.get('key') || '');      // the phone's control link: steers the screens, no editing
+  if (CONTROL) document.body.classList.add('control');
   const LANGS = i18n.langs || ['en', 'zh'];      // i18n.langs: ['zh'] = a deck in one language
   let LANG = (() => { if (LANGS.length < 2) return LANGS[0]; const ok = v => LANGS.includes(v), q = QS.get('lang'); if (ok(q)) return q; try { const v = localStorage.getItem('sr-lang'); if (ok(v)) return v; } catch (e) {} return (navigator.language || '').startsWith('zh') ? 'zh' : 'en'; })();
   const T = o => L(o, LANG);
@@ -231,8 +233,8 @@ export function createDeck({scenes, i18n, doc}) {
 
   // ---------- state ----------
   const U = {az: 0, el: 0, zoom: 1};           // user camera offsets (drag / pinch), synced to the screen
-  const deck = {MODE, STEPS, VIEW, scenes, i18n, U, stage, draw, firstOf, get lang() { return LANG; }, T, posFromScroll, scrollToPos, stepTop,
-    remotePos: null, followRemote: false, local: {k: 0, t0: -1}, onLang: cb => langCbs.push(cb), onFrames: [], onBuild: null, onPages: [],      // onPages: called when pages or their contents changed
+  const deck = {MODE, CONTROL, STEPS, VIEW, scenes, i18n, U, stage, draw, firstOf, get lang() { return LANG; }, T, posFromScroll, scrollToPos, stepTop,
+    remotePos: null, followRemote: false, free: false, local: {k: 0, t0: -1}, onLang: cb => langCbs.push(cb), onFrames: [], onBuild: null, onPages: [],      // onPages: called when pages or their contents changed
     get doc() { return doc; }, get rev() { return doc && doc.rev || 0; }, get stepEls() { return stepEls; }};
   // show another edit document, staying on the same step. {dom: false} = only texts changed and the caller updates them itself.
   deck.setDoc = (next, {dom = true} = {}) => {
@@ -298,6 +300,22 @@ export function createDeck({scenes, i18n, doc}) {
     if (MODE === 'screen') { deck.local = k < 0 ? {k: 0, t0: -1} : {k, t0: performance.now()}; deck.remotePos = null; return; }
     snap = true; if (k < 0) scrollTo({top: 0, behavior: 'instant'}); else scrollToPos(k, f);
   };
+  // go to an exact place; a screen stays there (local.f) instead of playing the step
+  deck.seek = (k, f) => { if (MODE === 'screen') { deck.local = {k, f, t0: 0}; deck.remotePos = null; } else scrollToPos(k, f); };
+  // free roaming: whoever opened the screen link moves on their own, with the progress bar, wheel, swipe or keys (switched by the control side)
+  deck.setFree = on => {
+    if (MODE !== 'screen' || on === deck.free) return; deck.free = on; document.body.classList.toggle('free', on);
+    if (on) { if (deck.remotePos) deck.seek(deck.remotePos.k, deck.remotePos.f); deck.followRemote = false; }
+  };
+  const localPos = () => { const L = deck.local, k = Math.min(L.k, STEPS.length - 1); return L.t0 < 0 ? {k: 0, f: 0} : {k, f: L.f != null ? L.f : clamp((performance.now() - L.t0) / 4500, 0, .95)}; };
+  const slide = d => { const {k, f} = localPos(), G = clamp(k + f + d, 0, STEPS.length - .001), n = Math.floor(G); deck.seek(n, G - n); };      // d in steps
+  if (MODE === 'screen') {
+    let at = null;
+    addEventListener('wheel', e => { if (deck.free && !e.ctrlKey) slide(e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? innerHeight : 1) / (innerHeight * .72)); }, {passive: true});
+    addEventListener('pointerdown', e => { at = deck.free && e.pointerType !== 'mouse' && e.isPrimary && !e.target.closest('.timeline,button') && !(has3d && e.target.closest('.stage')) ? {id: e.pointerId, x: e.clientX, y: e.clientY} : null; });      // on a 3D model a finger turns the model
+    addEventListener('pointermove', e => { if (!at || !deck.free || e.pointerId !== at.id) return; const dx = at.x - e.clientX, dy = at.y - e.clientY; at.x = e.clientX; at.y = e.clientY; slide((Math.abs(dx) > Math.abs(dy) ? dx : dy) / clamp(innerHeight * .35, 160, 420)); });
+    for (const n of ['pointerup', 'pointercancel']) addEventListener(n, () => at = null);
+  }
   // picture of the stage at the end of step k, as a data URL (tools/shots.mjs)
   deck.snapshot = (k, w = 1280) => new Promise(done => {
     deck.jump(k + 1, .97); const t0 = performance.now(), cb = () => {
@@ -339,7 +357,7 @@ export function createDeck({scenes, i18n, doc}) {
   }
   buildBar();
   const barAt = x => { const r = bar.getBoundingClientRect(), G = clamp((x - r.left) / r.width) * STEPS.length; return {r, G, k: Math.min(STEPS.length - 1, Math.floor(G))}; };
-  const scrubAt = x => { const {G, k} = barAt(x); snap = true; scrollToPos(k, G - k); };
+  const scrubAt = x => { const {G, k} = barAt(x); snap = true; deck.seek(k, G - k); };
   const showTip = x => {
     const {r, k} = barAt(x); tip.textContent = `${k + 1} / ${STEPS.length} · ${T(VIEW[STEPS[k].scene].title)}`;
     const w = tip.offsetWidth; tip.style.left = `${clamp((x - r.left - w / 2) / Math.max(1, r.width - w)) * Math.max(0, r.width - w)}px`; tip.classList.add('on');
@@ -514,7 +532,7 @@ export function createDeck({scenes, i18n, doc}) {
     let pos;
     if (MODE === 'screen') {
       if (deck.remotePos) pos = deck.remotePos;
-      else { const L = deck.local; pos = L.t0 < 0 ? {k: 0, f: 0} : {k: L.k, f: Math.min(.95, (now - L.t0) / 4500)}; }
+      else pos = localPos();
     } else pos = posFromScroll();
     const Gt = pos.k + pos.f;
     if (snap || Math.abs(Gt - Gcur) > 6) { Gcur = Gt; snap = false; } else Gcur += (Gt - Gcur) * (1 - Math.exp(-dt * 7));

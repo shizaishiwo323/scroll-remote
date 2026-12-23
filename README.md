@@ -37,7 +37,7 @@ A talk is not a stack of slides. You want to read your notes without turning you
 | 📱 **Phone = remote + notes** | Scroll on the phone and the screen turns the page. Your speaker notes sit on the phone in large type; the audience never sees them. |
 | 🧊 **3D you can touch** | Rotate and pinch-zoom a live three.js model from the phone while the big screen follows. Answer “can you show the other side?” on the spot. |
 | 🔗 **Links that expire** | One link for the screen, with a lifetime you set with an iPhone-style wheel. It shuts itself off on time, or revoke it instantly and issue a new one. |
-| 🖥️ **Many screens, one talk** | Open the screen link on as many devices as you like: projector, laptop, tablet, the phone in the back row. Everyone follows the same page, nobody has to crane at one screen. |
+| 🖥️ **Many screens, one talk** | Open the screen link on as many devices as you like: projector, laptop, tablet, the phone in the back row. Everyone follows the same page, nobody has to crane at one screen. Switch on “Free scroll” on the phone and everyone can browse on their own with the progress bar. |
 | 🧭 **Not tied to slides** | Scroll is the timeline: every sentence is a step, scroll back and it rewinds. No fixed slide size, no animation panel. |
 | 📤 **PowerPoint when you need it** | One button saves the talk as a `.pptx`: a slide per page, every step an animation on click, your narration in the speaker notes. |
 | ✏️ **Edit on the page** | Click a text on the stage to change, move or delete it; add texts, pictures, boxes, arrows, narration steps and whole pages. Edits live on the server, every screen updates, and there is undo plus earlier versions. |

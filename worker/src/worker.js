@@ -2,9 +2,11 @@
 //
 //   /ws/<ROOM>     WebSocket. One Durable Object per room.
 //                  role=ctrl&key=<room key>   control device(s): their messages are broadcast to everyone else
+//                                             (&desk=1: the page that made the links; it manages the room and does not steer)
 //                  role=view&tok=<token>      screens: receive only; need a valid, unexpired token
 //   /api/config    {public, maxHours, screenHosts} for the page
 //   /api/check     ?s=ROOM-TOKEN → 204 valid / 410 expired (screens call this after a disconnect)
+//   /?room=&key=   the control page: a valid room key opens it, also on a private site, but never gives the right to edit
 //   /api/admin     ?key=… → 204 if it is the admin key
 //   /api/doc       GET: the edit document (?rev=N: an earlier version) · PUT {base, sid, doc}: save, 409 if base is not the latest;
 //                  saves in a row with the same sid (autosave) are kept as one version
@@ -40,14 +42,16 @@ const CLEAN_MS = 24 * 36e5;   // forget a room this long after its link expired
 export class Room {
   constructor(state, env) { this.state = state; this.env = env; }
   get maxMs() { return (Number(this.env.MAX_HOURS) || 744) * 36e5; }
-  peers() { let view = 0, ctrl = 0; for (const ws of this.state.getWebSockets()) (this.state.getTags(ws).includes("ctrl") ? ctrl++ : view++); return {view, ctrl}; }
+  tag(ws) { const t = this.state.getTags(ws); return t.includes("desk") ? "desk" : t.includes("ctrl") ? "ctrl" : "view"; }
+  peers(gone) { const p = {view: 0, ctrl: 0, desk: 0}; for (const ws of this.state.getWebSockets()) if (ws !== gone) p[this.tag(ws)]++; return p; }      // ctrl = control pages, desk = pages that manage the room
   send(tag, msg) { for (const ws of this.state.getWebSockets(tag)) { try { ws.send(msg); } catch (e) {} } }
-  async cfg() { const m = await this.state.storage.get(["tok", "exp", "host"]); return {tok: m.get("tok") || null, exp: m.get("exp") || 0, host: m.get("host") || null}; }
+  async cfg() { const m = await this.state.storage.get(["tok", "exp", "host", "free"]); return {tok: m.get("tok") || null, exp: m.get("exp") || 0, host: m.get("host") || null, free: !!m.get("free")}; }      // free = screens are moved by whoever opened them
   async valid(tok) { const c = await this.cfg(); return !!(tok && c.tok && tok === c.tok && c.exp > Date.now()); }
 
   async fetch(req) {
     const u = new URL(req.url);
     if (u.pathname === "/check") return new Response(null, {status: (await this.valid(u.searchParams.get("tok"))) ? 204 : 410});
+    if (u.pathname === "/key") { const k = await this.state.storage.get("key"); return new Response(null, {status: k && k === u.searchParams.get("key") ? 204 : 410}); }
     if (req.headers.get("Upgrade") !== "websocket") return new Response("expected websocket", {status: 426});
     let tag = "view";
     if (u.searchParams.get("role") === "ctrl") {
@@ -61,8 +65,9 @@ export class Room {
       tag = "ctrl";
     } else if (!(await this.valid(u.searchParams.get("tok")))) return new Response("expired", {status: 410});
     const [client, server] = Object.values(new WebSocketPair());
-    this.state.acceptWebSocket(server, [tag]);
-    if (tag === "ctrl") server.send(JSON.stringify({t: "cfg", ...(await this.cfg())}));
+    const c = await this.cfg();
+    this.state.acceptWebSocket(server, tag === "ctrl" && u.searchParams.get("desk") === "1" ? ["ctrl", "desk"] : [tag]);
+    server.send(JSON.stringify(tag === "ctrl" ? {t: "cfg", ...c} : {t: "free", on: c.free}));
     this.send("ctrl", JSON.stringify({t: "peers", ...this.peers()}));
     if (tag === "view") this.send("ctrl", '{"t":"join"}');
     return new Response(null, {status: 101, webSocket: client});
@@ -70,16 +75,18 @@ export class Room {
 
   async webSocketMessage(ws, msg) {
     if (!this.state.getTags(ws).includes("ctrl") || typeof msg !== "string" || msg.length > 4000) return;
-    if (msg.startsWith('{"t":"cfg"')) {                           // control sets token / expiry / screen host
+    if (msg.startsWith('{"t":"cfg"')) {                           // control sets token / expiry / screen host / free roaming
       let m; try { m = JSON.parse(msg); } catch (e) { return; }
       const old = await this.cfg(), now = Date.now(), hosts = screenHosts(this.env);
       const tok = TOK.test(m.tok || "") ? m.tok : old.tok;
       const exp = Number.isFinite(m.exp) ? Math.max(0, Math.min(m.exp, now + this.maxMs)) : old.exp;
       const host = hosts.includes(m.host) ? m.host : (hosts.includes(old.host) ? old.host : null);
-      await this.state.storage.put({tok, exp, host});
+      const free = typeof m.free === "boolean" ? m.free : old.free;
+      await this.state.storage.put({tok, exp, host, free});
       await this.state.storage.setAlarm(exp > now ? exp : now + CLEAN_MS);
       if (tok !== old.tok || exp <= now) this.expireViews();      // new token or expired: old screens go dark
-      this.send("ctrl", JSON.stringify({t: "cfg", tok, exp, host}));
+      if (free !== old.free) this.send("view", JSON.stringify({t: "free", on: free}));
+      this.send("ctrl", JSON.stringify({t: "cfg", tok, exp, host, free}));
       return;
     }
     for (const o of this.state.getWebSockets()) if (o !== ws) { try { o.send(msg); } catch (e) {} }
@@ -94,8 +101,7 @@ export class Room {
   }
   async webSocketClose(ws, code) {
     try { ws.close(code, "bye"); } catch (e) {}
-    const p = this.peers(); p[this.state.getTags(ws).includes("ctrl") ? "ctrl" : "view"]--;
-    this.send("ctrl", JSON.stringify({t: "peers", ...p}));
+    this.send("ctrl", JSON.stringify({t: "peers", ...this.peers(ws)}));
   }
   async webSocketError(ws) { try { ws.close(1011, "error"); } catch (e) {} }
 }
@@ -157,6 +163,8 @@ const same = (a, b) => {                                           // constant-t
 const isAdmin = (env, k) => same(k, env.ADMIN_KEY);
 const isEditor = (env, req) => same((req.headers.get("authorization") || "").replace(/^Bearer /, ""), env.EDIT_KEY || env.ADMIN_KEY);
 const parseS = s => { const m = /^([A-Za-z0-9]{4,16})-([A-Za-z0-9]{10,40})$/.exec(s || ""); return m ? {room: m[1], tok: m[2]} : null; };
+const parseC = q => { const room = q.get("room") || "", key = q.get("key") || ""; return !q.has("k") && /^[A-Za-z0-9]{4,16}$/.test(room) && KEY.test(key) ? {room, key} : null; };      // control link
+const gone = what => new Response(GONE.replace("放映链接", what), {status: 410, headers: {"content-type": "text/html; charset=utf-8", "cache-control": "no-store"}});
 const GONE = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Link expired</title>
 <style>html,body{height:100%;margin:0;background:#000;color:#8E9AAE;font:500 18px system-ui,sans-serif;display:grid;place-items:center;text-align:center}b{display:block;color:#E8EDF5;font-size:24px;margin-bottom:8px}</style></head>
 <body><div><b>放映链接已失效 · Link expired</b>Ask the presenter for a new link</div></body></html>`;
@@ -212,7 +220,7 @@ export default {
       const h = new Headers(req.headers); h.delete("x-admin"); h.delete("x-may-create");
       const adm = isAdmin(env, u.searchParams.get("admin"));
       if (adm) h.set("x-admin", "1");
-      if (adm || (env.PUBLIC_ROOMS === "1" && viewer)) h.set("x-may-create", "1");
+      if (u.searchParams.get("desk") !== "0" && (adm || (env.PUBLIC_ROOMS === "1" && viewer))) h.set("x-may-create", "1");
       return room(ws[1]).fetch(new Request(req, {headers: h}));
     }
     if (u.pathname === "/api/config") return json({public: env.PUBLIC_ROOMS === "1", maxHours: Number(env.MAX_HOURS) || 744, screenHosts: screenHosts(env)});
@@ -240,7 +248,7 @@ export default {
       if (sub.endsWith(".md")) return new Response(req.method === "HEAD" ? null : outlineMd(loaded.o, {part: Number(sub.slice(0, -3))}), {headers: {"content-type": "text/markdown; charset=utf-8", ...extra}});
       return new Response(req.method === "HEAD" ? null : readerDocHtml(loaded.o, {part: Number(sub)}), {headers: {"content-type": "text/html; charset=utf-8", ...extra}});
     }
-    const front = async text => {                                  // the deck page: edit document and plain text go into the HTML
+    const front = async (text, control = false) => {               // the deck page: edit document and plain text go into the HTML
       const accept = req.headers.get("accept") || "";
       const wantMd = text && (u.searchParams.get("format") === "md" || (/\btext\/markdown\b/i.test(accept) && !/\btext\/html\b/i.test(accept)));
       const d = await getDoc(env, u);
@@ -255,23 +263,29 @@ export default {
       const res = await env.ASSETS.fetch(new Request(new URL("/", u))); let html = await res.text();
       const t = text ? await textOf(req, env, u, d, false, viaQuery ? env.VIEW_KEY : null).catch(() => null) : null;
       const put = (mark, s) => { html = html.replace(mark, () => s); };
-      const docTag = `<script type="application/json" id="sr-doc"${text && editor ? " data-edit" : ""}>${JSON.stringify(d).replace(/</g, "\\u003c")}</script>`;
+      const docTag = `<script type="application/json" id="sr-doc"${text && editor && !control ? " data-edit" : ""}>${JSON.stringify(d).replace(/</g, "\\u003c")}</script>`;
       put("<!--sr:head-->", t ? `<link rel="alternate" type="text/markdown" href="${t.md}">` : "");
       if (t) put("<!--sr:text-->", t.body);
       put("</body>", docTag + "\n</body>");
-      const h = new Headers({"content-type": "text/html; charset=utf-8", ...extra}); if (!text && hasKey) h.append("set-cookie", await screenCookie(env)); else if (viaQuery) h.append("set-cookie", viewCookie(env));
+      const h = new Headers({"content-type": "text/html; charset=utf-8", ...extra}); if ((!text || control) && hasKey) h.append("set-cookie", await screenCookie(env)); else if (viaQuery) h.append("set-cookie", viewCookie(env));
       return new Response(req.method === "HEAD" ? null : html, {status: res.status, headers: h});
     };
     const isFront = u.pathname === "/" || u.pathname === "/index.html";
     if (isPage && (screenHosts(env).includes(u.hostname) || u.searchParams.has("s"))) {   // screen pages need a valid token
       const s = parseS(u.searchParams.get("s"));
       const ok = s && (await room(s.room).fetch(new Request("https://do/check?tok=" + s.tok))).status === 204;
-      if (!ok) return new Response(GONE, {status: 410, headers: {"content-type": "text/html; charset=utf-8", "cache-control": "no-store"}});
+      if (!ok) return gone("放映链接");
       if (isFront) return front(false);                            // stage only: no narration in the page
       const res = await env.ASSETS.fetch(req), h = new Headers(res.headers);
       h.set("cache-control", "no-store"); h.set("x-robots-tag", "noindex"); h.set("referrer-policy", "no-referrer");
       if (hasKey) h.append("set-cookie", await screenCookie(env));
       return new Response(res.body, {status: res.status, headers: h});
+    }
+    const ctl = isFront && parseC(u.searchParams);
+    if (ctl) {                                                     // a phone has no view cookie: the room key is enough to open the page
+      if ((await room(ctl.room).fetch(new Request("https://do/key?key=" + ctl.key))).status === 204) return front(true, true);
+      if (!holder) return gone("控制链接");
+      u.searchParams.delete("room"); u.searchParams.delete("key"); return new Response(null, {status: 302, headers: {location: u.pathname + u.search, "cache-control": "no-store"}});
     }
     if (!viewer) return NOPE();
     if (isFront) return front(true);
