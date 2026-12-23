@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {dots, flatten, inkDist, matches, signature} from '../public/js/shapes.js';
-import {blockRange, buildView, clipPages, editText, findEdit, hidePages, movePages, outline, outlineHtml, outlineMd, pageOrder, pastePages, setL, toDyn} from '../public/js/doc.js';
+import {blockRange, buildView, clipPages, editText, findEdit, hidePages, lastRound, movePages, outline, outlineHtml, outlineMd, pageOrder, pastePages, setL, toDyn} from '../public/js/doc.js';
 
 const A = {title: 'A', steps: ['a0', 'a1', 'a2']}, B = {title: {zh: '乙', en: 'B'}, steps: [{zh: '零', en: 'zero'}], part: 1}, C = {title: 'A', steps: ['c0']}, S = [A, B, C];
 const texts = v => v.map(p => p.steps.map(s => typeof s.txt === 'object' ? s.txt.en : s.txt).join(' ')), keys = v => v.map(p => p.key);
@@ -88,4 +88,15 @@ test('annotations in words: added, moved and deleted items, narration, new pages
   assert.ok(by('A').includes('把讲稿「a0」改成「new a0」')); assert.ok(by('A').some(s => s.startsWith('加文字「这里改成红色」，左上角 (100, 200)')));
   assert.match(by('p1')[0], /新加一页，标题「P」，讲稿：「say」/);
   assert.deepEqual(describeNotes(base, base), []);
+});
+
+test('last round of changes: new, changed, renamed, deleted; edits close together are one round', () => {
+  const H = 36e5, chg = (key, o) => ({key, before: 'a', after: 'b', ...o}), add = (key, afterText = key + ' some text') => ({key, before: null, after: 'b', beforeText: '', afterText}), del = (key, beforeText) => ({key, before: 'a', after: null, beforeText, afterText: ''});
+  const got = L => Object.fromEntries(lastRound(L).pages);
+  assert.deepEqual(got(null), {}); assert.deepEqual(got([{at: 9, by: 'edit', pages: []}]), {});
+  assert.deepEqual(got([{at: 9 * H, by: 'note', pages: [chg('A'), add('N')]}, {at: 8.5 * H, by: 'edit', pages: [chg('B')]}]), {A: 'chg', N: 'new'});
+  assert.deepEqual(got([{at: 9 * H, by: 'edit', pages: [chg('N'), chg('A')]}, {at: 8 * H, by: 'edit', pages: [add('N')]}, {at: 5 * H, by: 'edit', pages: [chg('C')]}]), {N: 'new', A: 'chg'});
+  assert.deepEqual(got([{at: H, by: 'note', pages: [add('new title', 'new title the same long narration'), del('old title', 'old title the same long narration'), del('X', 'quite different words')]}]), {'new title': 'chg'});
+  assert.deepEqual(got([{at: H, by: 'edit', pages: [chg('S', {before: null, beforeText: 'one', afterText: 'one two'})]}]), {S: 'chg'});       // only a step is new
+  assert.equal(lastRound([{at: 7, by: 'edit', pages: [chg('A')]}]).at, 7);
 });

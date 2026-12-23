@@ -2,11 +2,14 @@
 // For everyone: click a thumbnail to go to that page, drag the right edge to change the width.
 // While editing (editor.js sets deck.pageTools): click, Shift + click and Ctrl / ⌘ + click select; drag the selection to
 // another place; Delete removes; Ctrl / ⌘ + C, X, V, D copy, cut, paste, duplicate. Narration belongs to its page and goes along.
+// Whoever may edit sees the last round of changes (lastRound in doc.js): an orange frame = changed, a green one = new. What is
+// changed while editing is marked at once.
 import {clamp} from './engine.js';
+import {lastRound} from './doc.js';
 
 const TX = {
-  zh: {open: '展开缩略图', close: '收起缩略图', list: '页面缩略图', width: '调整缩略图栏宽度', pages: n => `${n} 页`, sel: n => `已选 ${n} 页`, copy: '复制', paste: '粘贴', del: '删除'},
-  en: {open: 'Show thumbnails', close: 'Hide thumbnails', list: 'Page thumbnails', width: 'Width of the thumbnails', pages: n => `${n} pages`, sel: n => `${n} selected`, copy: 'Copy', paste: 'Paste', del: 'Delete'},
+  zh: {open: '展开缩略图', close: '收起缩略图', list: '页面缩略图', width: '调整缩略图栏宽度', pages: n => `${n} 页`, sel: n => `已选 ${n} 页`, copy: '复制', paste: '粘贴', del: '删除', chg: '上次改动', new: '上次新增', cur: {chg: '这次改动', new: '这次新增'}},
+  en: {open: 'Show thumbnails', close: 'Hide thumbnails', list: 'Page thumbnails', width: 'Width of the thumbnails', pages: n => `${n} pages`, sel: n => `${n} selected`, copy: 'Copy', paste: 'Paste', del: 'Delete', chg: 'Changed', new: 'New', cur: {chg: 'Changed just now', new: 'New, just now'}},
 };
 const ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M10 4v16M5.5 8.5h2M5.5 12h2M5.5 15.5h2"/></svg>';
 const AGAIN = [300, 1000, 3000, 8000, 20000];      // a new picture is painted again after these times: photos and formulas may still have been loading
@@ -27,6 +30,13 @@ export function initOverview(deck) {
   const only = key => { sel.clear(); if (key != null) sel.add(key); anchor = key; };
   const go = key => { const i = at(key); if (i < 0) return; act = key; deck.jump(deck.firstOf[i] + 1); };
 
+  // ---------- which pages were changed ----------
+  let last = lastRound(null), start = null;                                                    // start = the pages when editing began
+  const look = v => JSON.stringify([v.title, v.ed, v.steps]);
+  const fresh = it => !start || body.classList.contains('noting') ? null : !start.has(it.key) ? 'new' : start.get(it.key) !== it.look ? 'chg' : null;
+  const refresh = async () => { if (!open || !deck.readLog) return; const L = await deck.readLog().catch(() => null); if (L) { last = lastRound(L); mark(); } };
+  const day = at => new Date(at).toLocaleString(deck.lang === 'zh' ? 'zh-CN' : 'en', {month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false});
+
   // ---------- thumbnails ----------
   const inView = new IntersectionObserver(L => L.forEach(e => { const it = byKey.get(e.target.dataset.key); if (it) it.near = e.isIntersecting; }), {root: list, rootMargin: '400px 0px'});
   const redo = it => { it.next = 0; it.n = 0; };
@@ -38,7 +48,7 @@ export function initOverview(deck) {
     items = deck.VIEW.map((v, i) => {
       let it = byKey.get(v.key); had.delete(v.key);
       if (!it) { const el = mk('div', 'ovit'); it = {key: v.key, el, n: 0, next: 0}; it.no = mk('span', 'n', el); it.cv = mk('canvas', '', el); el.dataset.key = v.key; el.setAttribute('role', 'option'); byKey.set(v.key, it); inView.observe(el); }
-      it.no.textContent = i + 1; it.el.id = 'ov' + i; it.el.title = deck.T(v.title); it.el.setAttribute('aria-label', `${i + 1} ${deck.T(v.title)}`);
+      it.no.textContent = i + 1; it.el.id = 'ov' + i; it.title = deck.T(v.title); it.look = look(v);
       const sig = JSON.stringify([deck.lang, v.ed, v.part, v.steps.map(s => s.uid), all]); if (sig !== it.sig) { it.sig = sig; redo(it); }
       return it;
     });
@@ -49,7 +59,10 @@ export function initOverview(deck) {
   }
   function mark() {
     const x = t(), n = chosen().length, edit = !!tools();
-    items.forEach((it, i) => { const on = sel.has(it.key), cur = it.key === act; it.el.classList.toggle('sel', on); it.el.classList.toggle('cur', cur); it.el.setAttribute('aria-selected', edit ? on : cur); if (cur) list.setAttribute('aria-activedescendant', 'ov' + i); });
+    items.forEach((it, i) => { const on = sel.has(it.key), cur = it.key === act; it.el.classList.toggle('sel', on); it.el.classList.toggle('cur', cur); it.el.setAttribute('aria-selected', edit ? on : cur);
+      const now = fresh(it), old = last.pages.get(it.key), how = now === 'new' || old === 'new' ? 'new' : now || old, s = !how ? '' : now ? x.cur[now] : `${x[how]} ${day(last.at)}`;
+      it.el.classList.toggle('chg', how === 'chg'); it.el.classList.toggle('new', how === 'new'); it.el.title = it.title + (s ? '\n' + s : ''); it.el.setAttribute('aria-label', `${i + 1} ${it.title}${s ? ', ' + s : ''}`);
+      if (cur) list.setAttribute('aria-activedescendant', 'ov' + i); });
     cnt.textContent = n > 1 ? x.sel(n) : x.pages(items.length); list.setAttribute('aria-multiselectable', edit);
     [bCopy, bPaste, bDel].forEach(b => { b.hidden = !edit; b.textContent = x[b.dataset.b]; }); bCopy.disabled = !n; bPaste.disabled = !clip.length; bDel.disabled = !n || n >= items.length;
   }
@@ -138,12 +151,12 @@ export function initOverview(deck) {
   function toggle(on = !open) {
     if (on === open) return; if (document.activeElement && document.activeElement !== body && document.activeElement !== bt) document.activeElement.blur();      // takes over a sentence that is being typed
     stop(); open = on; deck.keepPos(() => { body.classList.toggle('ovopen', on); if (on) body.style.setProperty('--ovw', clamp(width, MIN, most()) + 'px'); }); label(); if (!on) return;
-    act = deck.cur ? deck.cur.v.key : null; if (tools()) only(act); sync(); reveal(act);
+    act = deck.cur ? deck.cur.v.key : null; if (tools()) only(act); sync(); reveal(act); refresh();
   }
-  bt.onclick = () => toggle(); deck.onLang(label); label(); deck.overview = {toggle, get open() { return open; }};
+  bt.onclick = () => toggle(); deck.onLang(label); label(); deck.overview = {toggle, refresh, get open() { return open; }};
   let was = false, seen = null;                                                                // was = editing, seen = the page on the stage in the last frame
   deck.onPages.push(() => {                                                                    // during a gesture on the stage only now and then
-    if (!!tools() !== was) { was = !was; if (was && open) only(act); sync(); return; }
+    if (!!tools() !== was) { was = !was; start = was ? new Map(deck.VIEW.map(v => [v.key, look(v)])) : null; if (was && open) only(act); sync(); return; }
     if (items.length !== deck.VIEW.length || items.some((it, i) => it.key !== deck.VIEW[i].key)) sync(); else if (!later) later = setTimeout(sync, 200);
   });
   deck.onFrames.push(() => {

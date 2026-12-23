@@ -329,3 +329,27 @@ document.getElementById('cAll').onclick=async e=>{const r=await fetch(${JSON.str
 document.querySelectorAll('[data-copy]').forEach(b=>b.onclick=()=>copy(b.dataset.copy,b));
 </script></body></html>`;
 }
+
+// ---------- the last round of changes, from the change history (newest entry first) ----------
+// → {at, pages: Map(page key → 'new' | 'chg')}. Edits made on the page less than two hours apart are one round; a round of the AI
+// assistant (by: 'note') stands alone. A page whose title was changed is recorded as one page gone and one new: that counts as changed.
+const pairs = s => { const c = String(s || '').replace(/\s+/g, ''), m = new Set(); for (let i = 0; i + 1 < c.length; i++) m.add(c.slice(i, i + 2)); return m; };
+const alike = (a, b) => { const x = pairs(a), y = pairs(b); let n = 0; for (const q of x) if (y.has(q)) n++; return x.size + y.size ? 2 * n / (x.size + y.size) : 0; };
+export function lastRound(log) {
+  const L = (log || []).filter(e => e.pages && e.pages.length), R = L.slice(0, 1); if (!R.length) return {at: 0, pages: new Map()};
+  if (R[0].by !== 'note') for (const e of L.slice(1)) { if (e.by === 'note' || R[R.length - 1].at - e.at > 72e5) break; R.push(e); }
+  const pages = new Map(), isNew = p => !p.before && p.beforeText === '', gone = p => !p.after && p.afterText === '';
+  for (const e of R.reverse()) {
+    const out = e.pages.filter(gone), left = new Set(out);
+    for (const p of e.pages) {
+      if (gone(p)) continue; let how = 'chg';
+      if (isNew(p)) {
+        const was = [...left].map(q => [Math.max(alike(q.beforeText, p.afterText), alike(q.title || q.key, p.title || p.key)), q]).sort((a, b) => b[0] - a[0])[0];
+        if (was && was[0] >= .5) { left.delete(was[1]); if (pages.get(was[1].key) === 'new') how = 'new'; } else how = 'new';
+      }
+      if (pages.get(p.key) !== 'new') pages.set(p.key, how);
+    }
+    for (const p of out) pages.delete(p.key);
+  }
+  return {at: L[0].at, pages};
+}

@@ -51,6 +51,8 @@ export async function initEdit(deck) {
   let mod = null, noting = false;
   const n = document.getElementById('bNote') || Object.assign(b.cloneNode(), {id: 'bNote'}); if (!n.isConnected) b.after(n);      // decks made before annotations have no such button
   new MutationObserver(() => { n.hidden = b.hidden || !server; }).observe(b, {attributes: true, attributeFilter: ['hidden']}); n.hidden = b.hidden || !server;
+  const allow = () => { b.hidden = false; if (!server) return; deck.readLog = remote.log; if (deck.overview) deck.overview.refresh(); };      // the page overview marks the pages of the last round
+  const addLog = remote.addLog; remote.addLog = async e => { const r = await addLog(e); if (deck.overview) deck.overview.refresh(); return r; };
   const start = async (note = false) => {
     mod = mod || await import('./editor.js'); pn.hidden = true; noting = note;
     let doc = null; if (note) { const d = await notes.load().catch(() => null); doc = d && d.of != null ? d : {...JSON.parse(JSON.stringify(deck.doc || {})), trail: undefined, of: deck.rev, rev: d && d.rev || 0}; }      // empty: starts from what viewers see
@@ -63,16 +65,16 @@ export async function initEdit(deck) {
   b.onclick = () => deck.editing ? mod.closeEditor() : start(); n.onclick = () => deck.editing ? mod.closeEditor() : start(true); deck.onLang(label); label();
   const m = /^#edit(?:=(.+))?$/.exec(location.hash); if (m) history.replaceState(null, '', location.pathname + location.search);
   if (!server) { b.hidden = !isLocal; if (m && isLocal) start(); return; }
-  if (open) { b.hidden = false; if (m) start(); return; }
+  if (open) { allow(); if (m) start(); return; }
   KEY = m && m[1] ? decodeURIComponent(m[1]) : ls.get('sr-edit');
   const ok = KEY ? await check(KEY) : false;
   if (ok === false && KEY) { ls.set('sr-edit', null); KEY = null; }
-  if (KEY) { ls.set('sr-edit', KEY); b.hidden = false; if (m) start(); return; }
+  if (KEY) { ls.set('sr-edit', KEY); allow(); if (m) start(); return; }
   if (!m) return;                                                                // no key on this device: viewers see no button
   pn.hidden = false; pn.innerHTML = '<h3></h3><form class="row"><input type="password" autocomplete="off"><button class="pri"></button></form><div class="st"></div>';
   pn.querySelector('h3').textContent = t().ask; pn.querySelector('button').textContent = t().go; pn.querySelector('input').setAttribute('aria-label', t().ask); pn.querySelector('input').focus();
   pn.querySelector('form').onsubmit = async e => {
     e.preventDefault(); const k = pn.querySelector('input').value.trim(); if (!k) return;
-    if (await check(k)) { KEY = k; ls.set('sr-edit', k); b.hidden = false; start(); } else pn.querySelector('.st').textContent = t().bad;
+    if (await check(k)) { KEY = k; ls.set('sr-edit', k); allow(); start(); } else pn.querySelector('.st').textContent = t().bad;
   };
 }

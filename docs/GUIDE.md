@@ -123,6 +123,8 @@ The button at the top left opens a column of thumbnails. It takes the place of t
 | Delete | Delete, or the button at the top of the column |
 | Copy and paste | Ctrl / ⌘ + C, V (X cuts, D duplicates), or the buttons; pages are pasted after the selected one |
 
+**What changed last.** Whoever may edit sees coloured frames in the column: orange = changed in the last round, green = new. A round is one time of editing on the page (edits less than two hours apart count as one) or one entry recorded with `tools/history.mjs`; pages changed while you are editing are marked at once. The time is in the tooltip.
+
 Narration belongs to its page and goes along when the page is moved, deleted or copied. A copy is edited on its own; the original stays as it is.
 
 ## Readable without JavaScript

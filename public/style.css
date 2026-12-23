@@ -137,6 +137,9 @@ html:not(.js) .app,html:not(.js) .topbar{display:none}
 .ovit canvas{display:block;width:100%;aspect-ratio:16/9;border-radius:5px;box-shadow:0 0 0 1px var(--line)}.ovit:hover canvas{box-shadow:0 0 0 2px var(--line)}
 .ovit.cur .n{color:var(--ink);font-weight:800}.ovit.cur canvas{box-shadow:0 0 0 2px var(--gold)}
 .ovit.sel{background:rgba(124,196,255,.24)}.ovit.sel canvas{box-shadow:0 0 0 3px #3B8FE0}.ovls:focus-visible .ovit.cur canvas{outline:2px solid var(--ink);outline-offset:4px}.ovit.mv{opacity:.35}
+/* the last round of changes: orange = changed, green = new; the current or selected page keeps its own ring around that */
+.ovit.chg{--mark:#F07F13}.ovit.new{--mark:#22A352}
+.ovit:is(.chg,.new) canvas{box-shadow:0 0 0 3px var(--mark)}.ovit:is(.chg,.new).cur canvas{box-shadow:0 0 0 3px var(--mark),0 0 0 5px var(--bg),0 0 0 7px var(--gold)}.ovit:is(.chg,.new).sel canvas{box-shadow:0 0 0 3px var(--mark),0 0 0 5px var(--bg),0 0 0 8px #3B8FE0}
 .ovln{position:absolute;z-index:2;border-radius:2px;background:#3B8FE0;pointer-events:none}
 .ovgh{position:fixed;z-index:50;width:150px;pointer-events:none;opacity:.9}.ovgh canvas{display:block;width:100%;border-radius:5px;box-shadow:0 0 0 2px #3B8FE0,0 8px 24px rgba(0,0,0,.35)}.ovgh b{position:absolute;top:-10px;right:-10px;min-width:24px;height:24px;box-sizing:border-box;padding:0 6px;border-radius:12px;background:#3B8FE0;color:#fff;font:700 14px/24px var(--f-body);text-align:center}
 .ovrs{position:absolute;top:0;bottom:0;right:-6px;width:11px;cursor:col-resize;touch-action:none;outline:none}.ovrs::after{content:"";position:absolute;top:0;bottom:0;left:4px;width:3px}.ovrs:hover::after,.ovrs:focus-visible::after,.ovrs.on::after{background:#3B8FE0}
