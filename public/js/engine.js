@@ -23,7 +23,7 @@ const MATH = new Map();
 function mathImg(tex, color) {
   const key = color + '|' + tex; let e = MATH.get(key); if (e) return e;
   const MJ = window.MathJax; if (!MJ || !MJ.tex2svg) return null;          // not loaded yet: try again next frame
-  e = {img: new Image(), w: 0, h: 0, ok: false};
+  e = {img: Object.assign(new Image(), {alt: tex}), w: 0, h: 0, ok: false};
   try {
     const svg = MJ.tex2svg(tex, {display: true}).querySelector('svg');
     e.w = parseFloat(svg.getAttribute('width')); e.h = parseFloat(svg.getAttribute('height'));   // in ex
@@ -82,7 +82,8 @@ export function createDeck({scenes, i18n, doc}) {
   // Every text / formula / picture goes through these functions, which is where edits are applied; shapes drawn straight
   // on d.g are watched by shapes.js. `d.ed` = the edits of the page being drawn; `d.hits` = null, or an array that
   // receives what was drawn and where (used by the editor); `d.p` = progress; `d.dry` = record only, paint nothing.
-  const FONT = 'system-ui,"PingFang SC","Microsoft YaHei",sans-serif', {drawImage: rawDraw, fillText: rawText} = CanvasRenderingContext2D.prototype;
+  const FONT = 'system-ui,"PingFang SC","Microsoft YaHei",sans-serif', C2 = CanvasRenderingContext2D.prototype;
+  const rawDraw = function (...a) { return C2.drawImage.apply(this, a); }, rawText = function (...a) { return C2.fillText.apply(this, a); };      // looked up at each call: trace.js replaces them for a moment
   const srcOf = im => im instanceof HTMLImageElement && im.src && !im.src.startsWith('data:') ? im.src.replace(location.origin + location.pathname.replace(/[^/]*$/, ''), '') : null;
   const PAD = 24;                                                                // what is edited keeps this distance from the edge when it has to wrap
   // how far a box has to move to be on the stage (a box larger than the stage: to cover it)
@@ -454,6 +455,18 @@ export function createDeck({scenes, i18n, doc}) {
     try { if (v.sc.group && v.sc.cam) { show3d(v, p, 0, {az: 0, el: 0, zoom: 1}); rawDraw.call(g, gl, 0, 0, c.width, c.height); } const s = c.width / W; g.setTransform(s, 0, 0, s, 0, 0); show2d(mini, v, st, f, p, s, 0); } catch (e) { console.error('thumbnail', key, e); }
     canvas.width = w; canvas.height = c.height / 2; const x = canvas.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(c, 0, 0, canvas.width, canvas.height); return true;
   }
+
+  // For the PowerPoint export (pptx.js): step i of page vi at fraction f, on a canvas of its own in stage units. The 3D part is painted on the
+  // WebGL canvas and is only there right after this call. at = the clock. → {g, gl, has3d}
+  let sheet = null;
+  deck.sheet = () => (sheet = sheet || makeDraw(Object.assign(document.createElement('canvas'), {width: W, height: H}).getContext('2d'))).g;
+  deck.render = (vi, i, f, {clock: at = 6, dt = 0, d2 = true, d3 = true} = {}) => {
+    const g = deck.sheet(), v = VIEW[vi], st = {...v.steps[i], i}, p = progress(st, f), has3d = !!(v.sc.group && v.sc.cam), was = clock; clock = at;
+    try { if (has3d && d3) show3d(v, p, dt, {az: 0, el: 0, zoom: 1}); if (d2) { g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H); show2d(sheet, v, st, f, p, 1, dt); } } finally { clock = was; }
+    return {g, gl, has3d};
+  };
+  deck.size3d = (w, h) => { if (!w) return resize(); R3.setPixelRatio(1); R3.setSize(w, h, false); };       // no size: back to the size of the stage
+  deck.loading = () => [...MATH.values()].some(e => e.w && !e.ok);                                           // formulas that are not there yet
 
   // ---------- render loop ----------
   let cssW = 0, dpr = 1;

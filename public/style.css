@@ -88,7 +88,7 @@ body.screen.idle,body.screen.idle *{cursor:none!important}
   body.expand .hud{display:flex}body.expand .exp-ic{display:none}body.expand .timeline,body.expand .pinfo{visibility:hidden}
   body.expand .expbar{display:flex;position:fixed;z-index:2;left:0;right:0;bottom:max(14px,env(safe-area-inset-bottom,0px));justify-content:center;align-items:center;gap:10px}
   .expbar button{font-size:15px;padding:10px 16px}.expbar .ec{font:13px var(--f-mono);color:var(--dim);min-width:60px;text-align:center}
-  .topbar{left:8px;right:8px;justify-content:flex-end}.brand{margin-right:auto}
+  .topbar{left:8px;right:8px;justify-content:flex-end}.brand{margin-right:auto}#bPptx{display:none}
 }
 @media (prefers-reduced-motion:reduce){.step{transition:none}}
 .pgcnt{cursor:pointer;border-radius:4px;padding:1px 5px;margin:-1px -5px;transition:background .15s,color .15s}

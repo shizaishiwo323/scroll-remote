@@ -133,6 +133,32 @@ node tools/notes.mjs   --url "<链接>" --clear                 # 批注处理�
 
 讲稿属于页面，移动、删除、复制时自动跟着走。复制出来的页面以后单独修改，不影响原来那一页。
 
+## 导出 PPT
+
+点右上角的「导出 PPT」（手机宽度下不显示），就把整份汇报存成 `.pptx`，内容和当时网页上显示的一样：当前语言，包含网页上的改动。大约十几秒，全程在浏览器里完成，不上传任何东西。
+
+| 网页上 | PPT 里 |
+|---|---|
+| 一个页面 | 一张幻灯片 |
+| 一个讲解页（新出现、消失、移动的内容） | 一次点击：淡入、擦除（逐渐画出的线）、动作路径，先后顺序和间隔与网页一致 |
+| 讲稿 | 演讲者备注。每段后面有提示：`【点击：下一步】`、`【点击：下一页】`；画面没有变化的讲解页不占点击，提示是 `【画面不变，接着讲】` |
+| 文字 | 可以直接改的文字 |
+| 公式、曲线、坐标轴、方框 | 矢量图形；公式的 LaTeX 写在替代文字里 |
+| 三维场景 | 每步一段 3 秒的影片（1920 × 1080，H.264），点击时播放；浏览器不能编码 H.264 时改用图片 |
+
+PPT 做不到的：三维影片不能再用手转；只随时间不停运动的画面（例如粒子）是静止的；渐变、模糊和不规则裁剪会变成图片。文件不内嵌字体，电脑上没有微软雅黑时会换成别的字体。
+
+也可以用命令行（需要本机 Chrome 和 Node 22+）：
+
+```bash
+node tools/export-pptx.mjs --out talk.pptx                 # public/ 里的这份汇报
+node tools/export-pptx.mjs --url "<链接>" --lang en         # 线上的汇报，包含网页上的改动
+node tools/export-pptx.mjs --flat                          # 每个讲解页一张幻灯片，没有动画（适合打印）
+node tools/export-pptx.mjs --no-film                       # 三维用图片，文件小很多
+```
+
+原理：`trace.js` 录下每一步结束时和中途 12 个时刻画了什么；`pptx.js` 逐一比对，得出哪些内容出现、消失、移动以及时间；`ooxml.js` 写成文件。
+
 ## 不运行 JavaScript 也能读
 
 大屏是 canvas，普通抓取工具和 AI 助手只拿得到空壳。现在首页 HTML 里直接带全文，`/content.md` 是同样内容的 Markdown：每一步的讲稿、大屏新出现的文字和公式、截图链接，并已叠加网页上的改动。`/content.md?from=20&to=30` 只取一段，`?lang=en` 选语言。
@@ -160,9 +186,9 @@ npx wrangler secret put ADMIN_KEY         # 输入一串 ≥16 位的随机字�
 `wrangler.jsonc` 里可以配自己的域名（`routes`）、最长有效期 `MAX_HOURS`、随机放映域名 `SCREEN_HOSTS`。注意：入口模块不要 `export` 普通常量（Workers 会把具名导出当入口，导致请求挂起）。
 
 ```
-public/            静态页面（engine.js 引擎 · remote.js 遥控与放映 · scenes.js 演示内容 · doc.js 编辑文档与纯文本 · shapes.js 识别画出来的图形 · edit.js / editor.js 编辑器 · overview.js 缩略图栏）
+public/            静态页面（engine.js 引擎 · remote.js 遥控与放映 · scenes.js 演示内容 · doc.js 编辑文档与纯文本 · shapes.js 识别画出来的图形 · edit.js / editor.js 编辑器 · overview.js 缩略图栏 · export.js / pptx.js / trace.js / ooxml.js 导出 PPT）
 public/shots/      每一步的截图（tools/shots.mjs 生成）
-tools/             export-text.mjs 导出全文 · shots.mjs 截图 · test.mjs 测试 · notes.mjs 读取和清除批注 · history.mjs 修改历史（site.mjs、annotations.mjs 共用）
-public/vendor/     three.js r170（MIT）
+tools/             export-text.mjs 导出全文 · export-pptx.mjs 导出 PPT · shots.mjs 截图 · test.mjs 测试 · notes.mjs 读取和清除批注 · history.mjs 修改历史（site.mjs、annotations.mjs 共用）
+public/vendor/     three.js r170 · fflate 0.8.4 · mp4-muxer 5.2.2（都是 MIT）
 worker/src/        中继 + 静态资源 + 链接校验 + 编辑文档
 ```

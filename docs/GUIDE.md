@@ -127,6 +127,32 @@ The button at the top left opens a column of thumbnails. It takes the place of t
 
 Narration belongs to its page and goes along when the page is moved, deleted or copied. A copy is edited on its own; the original stays as it is.
 
+## Export to PowerPoint
+
+**PowerPoint** (top right, on screens wider than a phone) saves the deck as a `.pptx` file, as it is shown at that moment: the current language, web edits included. It takes some ten seconds and nothing is uploaded; the file is made in the browser.
+
+| On the web page | In PowerPoint |
+|---|---|
+| a page | a slide |
+| a step (what appears, goes or moves) | one click: fade, wipe (lines that are drawn), motion path, in the same order and with the same delays |
+| the narration | the speaker notes. After each part: `[Click: next step]`, `[Click: next page]`, or `[Same picture, go on]` for a step that changes nothing on the stage and so needs no click |
+| texts | text you can edit |
+| formulas, curves, axes, boxes | vector shapes; the LaTeX is the alternative text of a formula |
+| 3D scenes | a 3-second film per step (1920 × 1080, H.264), started by the click; a picture where the browser cannot encode H.264 |
+
+What a slide cannot do: 3D films cannot be turned by hand; drawings that only move with the clock (particles) stand still; gradients, blurs and odd clips become pictures. Fonts are not embedded: without Microsoft YaHei the text gets another font.
+
+From the command line (local Chrome, Node 22+):
+
+```bash
+node tools/export-pptx.mjs --out talk.pptx                 # the deck in public/
+node tools/export-pptx.mjs --url "<link>" --lang en        # a deck online, web edits included
+node tools/export-pptx.mjs --flat                          # a slide per step, without animations (for printing)
+node tools/export-pptx.mjs --no-film                       # 3D as pictures: a much smaller file
+```
+
+How it works: `trace.js` records what a page draws at the end of each step and at 12 moments on the way; `pptx.js` compares them to find what comes, goes and moves, and when; `ooxml.js` writes the file.
+
 ## Readable without JavaScript
 
 The stage is a canvas, so plain fetchers and AI assistants used to get an empty shell. Now the front page's HTML carries the full text, and `/content.md` serves the same as Markdown: narration, the texts and formulas that appear on the stage in each step, and links to screenshots, with web edits applied. `/content.md?from=20&to=30` returns a range, `?lang=en` picks the language.
@@ -161,10 +187,10 @@ npx wrangler secret put ADMIN_KEY         # enter a random string, ≥16 charact
 `wrangler.jsonc` also takes your own domain (`routes`), the longest lifetime `MAX_HOURS` and random screen domains `SCREEN_HOSTS`. Note: don’t `export` plain constants from the entry module (Workers treats named exports as entry points and requests hang).
 
 ```
-public/            static pages (engine.js · remote.js · scenes.js · doc.js edit document and plain text · shapes.js finds drawn shapes · edit.js / editor.js the editor · overview.js the page overview)
+public/            static pages (engine.js · remote.js · scenes.js · doc.js edit document and plain text · shapes.js finds drawn shapes · edit.js / editor.js the editor · overview.js the page overview · export.js / pptx.js / trace.js / ooxml.js PowerPoint export)
 public/shots/      screenshot of every step (made by tools/shots.mjs)
-tools/             export-text.mjs full text · shots.mjs screenshots · test.mjs tests · notes.mjs annotations · history.mjs change history (site.mjs, annotations.mjs: shared)
-public/vendor/     three.js r170 (MIT)
+tools/             export-text.mjs full text · export-pptx.mjs PowerPoint · shots.mjs screenshots · test.mjs tests · notes.mjs annotations · history.mjs change history (site.mjs, annotations.mjs: shared)
+public/vendor/     three.js r170 · fflate 0.8.4 · mp4-muxer 5.2.2 (all MIT)
 worker/src/        relay + static assets + link validation + edit document
 docs/demo/         the page and scripts that record the README GIFs
 ```

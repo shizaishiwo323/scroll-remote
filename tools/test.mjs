@@ -1,8 +1,9 @@
-// node tools/test.mjs — checks of the edit document (public/js/doc.js) and of recognising shapes (public/js/shapes.js)
+// node tools/test.mjs — checks of the edit document (public/js/doc.js), of recognising shapes (public/js/shapes.js) and of the PowerPoint file (public/js/ooxml.js)
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {dots, flatten, inkDist, matches, signature} from '../public/js/shapes.js';
 import {blockRange, buildView, clipPages, editText, findEdit, hidePages, lastRound, movePages, outline, outlineHtml, outlineMd, pageOrder, pastePages, setL, toDyn} from '../public/js/doc.js';
+import {notesOf, pack, plain, timing} from '../public/js/ooxml.js';
 
 const A = {title: 'A', steps: ['a0', 'a1', 'a2']}, B = {title: {zh: '乙', en: 'B'}, steps: [{zh: '零', en: 'zero'}], part: 1}, C = {title: 'A', steps: ['c0']}, S = [A, B, C];
 const texts = v => v.map(p => p.steps.map(s => typeof s.txt === 'object' ? s.txt.en : s.txt).join(' ')), keys = v => v.map(p => p.key);
@@ -99,4 +100,24 @@ test('last round of changes: new, changed, renamed, deleted; edits close togethe
   assert.deepEqual(got([{at: H, by: 'note', pages: [add('new title', 'new title the same long narration'), del('old title', 'old title the same long narration'), del('X', 'quite different words')]}]), {'new title': 'chg'});
   assert.deepEqual(got([{at: H, by: 'edit', pages: [chg('S', {before: null, beforeText: 'one', afterText: 'one two'})]}]), {S: 'chg'});       // only a step is new
   assert.equal(lastRound([{at: 7, by: 'edit', pages: [chg('A')]}]).at, 7);
+});
+
+// ---------- PowerPoint ----------
+const wellFormed = (x, name) => { const open = []; for (const [, end, tag, self] of x.replace(/<\?.*?\?>/, '').matchAll(/<(\/?)([\w:]+)(?:\s+[\w:]+="[^"<]*")*\s*(\/?)>/g)) { if (end) assert.equal(open.pop(), tag, name); else if (!self) open.push(tag); } assert.deepEqual(open, [], name); assert.ok(!/<(?![\/?\w])|&(?!amp;|lt;|gt;|quot;)/.test(x), name); };
+const word = (id, s) => ({id, k: 'text', name: s, lines: [s], box: [100, 60, 400, 120], a: 1, ax: 100, ay: 110, w: 300, size: 60, bold: true, it: false, fam: 'sans-serif', c: '111111', ca: 1, al: 'l', rot: 0});
+test('PowerPoint: a slide per page, a click per step, the narration in the notes, sound XML', () => {
+  const line = {id: 3, k: 'path', name: 'l', box: [0, 0, 9, 9], a: .5, S: [['M', 0, 0], ['L', 5, 9], ['L', 9, 0]], prim: null, fill: null, line: {c: 'C0271D', a: 1, w: 4, cap: 'round', join: 'round', dash: [8, 4]}}, film = {id: 4, k: 'video', name: 'f', box: [0, 0, 1920, 1080], a: 1, media: 'media1.png', video: 'media2.mp4'};
+  const p = pack({title: 'a < b & "c"', bg: 'FFFFFF', ink: '111111', media: [{name: 'media1.png', data: new Uint8Array(1)}, {name: 'media2.mp4', data: new Uint8Array(1)}], slides: [
+    {title: '一', nodes: [film, {...word(2, 'x < y & “z”'), title: true}, line], clicks: [[{id: 4, do: 'play', delay: 0, dur: 3000}], [{id: 3, do: 'in', fx: 'wipe', side: 'left', delay: 0, dur: 600}, {id: 2, do: 'move', delay: 250, dur: 500, path: [[0, 0], [192, 108]]}], [], [{id: 3, do: 'out', fx: 'fade', delay: 0, dur: 400}]], notes: ['讲 a', '【点击：下一步】']},
+    {title: '二', nodes: [word(2, 'end')], clicks: [[]], notes: ['b']}]});
+  for (const [f, x] of Object.entries(p)) if (typeof x === 'string') wellFormed(x, f);
+  const one = p['ppt/slides/slide1.xml'], count = r => (one.match(r) || []).length;
+  assert.equal(count(/nodeType="clickEffect"/g), 2); assert.equal(count(/nodeType="withEffect"/g), 2); assert.match(one, /delay="250"/); assert.match(one, /path="M 0 0 L 0\.1 0\.1"/); assert.match(one, /filter="wipe\(left\)"/); assert.match(one, /type="title"/);
+  assert.ok(!p['ppt/slides/slide2.xml'].includes('<p:timing')); assert.ok(!p['ppt/slides/slide3.xml']); assert.match(p['ppt/notesSlides/notesSlide1.xml'], /【点击：下一步】/);
+  for (const f of Object.keys(p).filter(f => f.endsWith('.rels'))) for (const [, to] of p[f].matchAll(/Target="([^"]+)"/g)) assert.ok(p[new URL(to, 'http://x/' + f.replace(/_rels\/[^/]*$/, '')).pathname.slice(1)], f + ' → ' + to);
+  assert.equal(timing([[], []], []), '');
+});
+test('PowerPoint: what the notes say to click', () => {
+  assert.deepEqual(notesOf(['a', 'b', 'c'], [true, true, false], false, 'zh'), ['a', '【点击：下一步】', 'b', '【画面不变，接着讲】', 'c', '【点击：下一页】']);
+  assert.equal(notesOf(['a'], [true], true, 'en').at(-1), '[End of the talk]'); assert.equal(plain('so \\(\\frac{\\rho r}{D} \\approx 1\\) here'), 'so (ρ r)/(D) ≈ 1 here');
 });
