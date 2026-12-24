@@ -186,13 +186,14 @@ export function createDeck({scenes, i18n, doc}) {
   const draw = makeDraw(g);
 
   // Stage items added on the web, drawn over the page: text | math | img | box | arrow | mask (covers what is below it).
+  // They fade in at the start of their first step, but not while the page is edited or annotated (d.hits): the step has just been scrolled to, and they would be invisible.
   const PICS = new Map(), BG = STAGE.bg;
   const pic = src => { let im = PICS.get(src); if (!im) { im = new Image(); im.src = src; PICS.set(src, im); } return im; };
   function drawBlocks(d, v, i, f) {
     const list = v.ed.blocks; if (!list || !list.length) return; const g = d.g;
     for (const b of [...list.filter(b => b.type === 'mask'), ...list.filter(b => b.type !== 'mask')]) {
       const [i0, i1] = blockRange(b, v.steps); if (i < i0 || i > i1) continue;
-      const a = i === i0 && i0 > 0 ? ease(ramp(f, 0, .18)) : 1; let box = [b.x, b.y, b.x + (b.w || 0), b.y + (b.h || 0)], ox = 0, oy = 0, wide = 0;
+      const still = !!d.hits, a = i === i0 && i0 > 0 && !still ? ease(ramp(f, 0, .18)) : 1; let box = [b.x, b.y, b.x + (b.w || 0), b.y + (b.h || 0)], ox = 0, oy = 0, wide = 0;
       const keep = () => { [ox, oy] = inside(box); g.translate(ox, oy); box = [box[0] + ox, box[1] + oy, box[2] + ox, box[3] + oy]; };       // nothing is drawn out of sight
       g.save(); g.globalAlpha = a; g.setLineDash([]); if (b.type === 'arrow') box = [Math.min(b.x, b.x + b.w), Math.min(b.y, b.y + b.h), Math.max(b.x, b.x + b.w), Math.max(b.y, b.y + b.h)]; if (b.type !== 'math' && b.type !== 'text') keep();
       if (b.type === 'mask') { g.fillStyle = b.c || BG; g.fillRect(b.x, b.y, b.w, b.h); }
@@ -206,7 +207,7 @@ export function createDeck({scenes, i18n, doc}) {
         const show = (src, q) => { const im = pic(src); if (!im.complete || !im.naturalWidth) return false; const k = Math.min(b.w / im.naturalWidth, b.h / im.naturalHeight), w = im.naturalWidth * k, h = im.naturalHeight * k; g.globalAlpha = a * q; if (q > 0) rawDraw.call(g, im, b.x + (b.w - w) / 2, b.y + (b.h - h) / 2, w, h); return true; };
         if (!b.pics) show(b.src, 1);
         else {                                                                 // a picture for each step: the new one fades in over the one before
-          const of = j => { for (; j >= 0; j--) if (b.pics[v.steps[j].uid]) return b.pics[v.steps[j].uid]; return b.src; }, now = of(i), old = i > i0 ? of(i - 1) : now, q = old === now ? 1 : ease(ramp(f, 0, .18));
+          const of = j => { for (; j >= 0; j--) if (b.pics[v.steps[j].uid]) return b.pics[v.steps[j].uid]; return b.src; }, now = of(i), old = i > i0 ? of(i - 1) : now, q = old === now || still ? 1 : ease(ramp(f, 0, .18));
           Object.values(b.pics).forEach(pic); if (q < 1 || !show(now, 0)) show(old, 1); show(now, q);
         }
       } else if (b.type === 'math') {
