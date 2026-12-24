@@ -5,14 +5,16 @@
 // Copied pages can also be pasted in another deck (carry.js). Ctrl / ⌘ + V is the paste event, which editor.js takes.
 // Whoever may edit sees the last round of changes (lastRound in doc.js): an orange frame = changed, a green one = new. What is
 // changed while editing is marked at once.
+// While editing or annotating, a speech bubble on a thumbnail = the page has annotations not handled yet; a click on it shows them.
 import {clamp} from './engine.js';
 import {lastRound} from './doc.js';
 
 const TX = {
-  zh: {open: '展开缩略图', close: '收起缩略图', list: '页面缩略图', width: '调整缩略图栏宽度', pages: n => `${n} 页`, sel: n => `已选 ${n} 页`, copy: '复制', paste: '粘贴', del: '删除', chg: '上次改动', new: '上次新增', cur: {chg: '这次改动', new: '这次新增'}},
-  en: {open: 'Show thumbnails', close: 'Hide thumbnails', list: 'Page thumbnails', width: 'Width of the thumbnails', pages: n => `${n} pages`, sel: n => `${n} selected`, copy: 'Copy', paste: 'Paste', del: 'Delete', chg: 'Changed', new: 'New', cur: {chg: 'Changed just now', new: 'New, just now'}},
+  zh: {open: '展开缩略图', close: '收起缩略图', list: '页面缩略图', width: '调整缩略图栏宽度', pages: n => `${n} 页`, sel: n => `已选 ${n} 页`, copy: '复制', paste: '粘贴', del: '删除', chg: '上次改动', new: '上次新增', note: '有批注，点气泡查看', cur: {chg: '这次改动', new: '这次新增'}},
+  en: {open: 'Show thumbnails', close: 'Hide thumbnails', list: 'Page thumbnails', width: 'Width of the thumbnails', pages: n => `${n} pages`, sel: n => `${n} selected`, copy: 'Copy', paste: 'Paste', del: 'Delete', chg: 'Changed', new: 'New', note: 'Annotated: click the bubble to see', cur: {chg: 'Changed just now', new: 'New, just now'}},
 };
 const ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M10 4v16M5.5 8.5h2M5.5 12h2M5.5 15.5h2"/></svg>';
+const BUBBLE = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-7l-5 4v-4H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/></svg>';
 const AGAIN = [300, 1000, 3000, 8000, 20000];      // a new picture is painted again after these times: photos and formulas may still have been loading
 const DEF = 300, MIN = 190, mk = (tag, cls, parent) => { const e = document.createElement(tag); e.className = cls; if (parent) parent.append(e); return e; };
 const store = (k, v) => { try { return v == null ? localStorage.getItem(k) : localStorage.setItem(k, v); } catch (e) { return null; } };
@@ -34,8 +36,11 @@ export function initOverview(deck) {
   // ---------- which pages were changed ----------
   let last = lastRound(null), start = null;                                                    // start = the pages when editing began
   const look = v => JSON.stringify([v.title, v.ed, v.steps]);
-  const fresh = it => !start || body.classList.contains('noting') ? null : !start.has(it.key) ? 'new' : start.get(it.key) !== it.look ? 'chg' : null;
-  const refresh = async () => { if (!open || !deck.readLog) return; const L = await deck.readLog().catch(() => null); if (L) { last = lastRound(L); mark(); } };
+  const fresh = it => body.classList.contains('peeking') ? it.how : it.how = !start || body.classList.contains('noting') ? null : !start.has(it.key) ? 'new' : start.get(it.key) !== it.look ? 'chg' : null;      // a preview changes nothing
+  const refresh = async () => {
+    if (!open || !deck.readLog) return; const notes = tools() && tools().readNotes().then(mark), L = await deck.readLog().catch(() => null);
+    if (L) { last = lastRound(L); mark(); } await notes;
+  };
   const day = at => new Date(at).toLocaleString(deck.lang === 'zh' ? 'zh-CN' : 'en', {month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false});
 
   // ---------- thumbnails ----------
@@ -48,7 +53,7 @@ export function initOverview(deck) {
     const all = deck.doc && deck.doc.scenes && deck.doc.scenes['*'], had = new Set(byKey.keys());
     items = deck.VIEW.map((v, i) => {
       let it = byKey.get(v.key); had.delete(v.key);
-      if (!it) { const el = mk('div', 'ovit'); it = {key: v.key, el, n: 0, next: 0}; it.no = mk('span', 'n', el); it.cv = mk('canvas', '', el); el.dataset.key = v.key; el.setAttribute('role', 'option'); byKey.set(v.key, it); inView.observe(el); }
+      if (!it) { const el = mk('div', 'ovit'); it = {key: v.key, el, n: 0, next: 0}; it.no = mk('span', 'n', el); it.cv = mk('canvas', '', el); it.nb = mk('span', 'ovnb', el); it.nb.innerHTML = BUBBLE; it.nb.hidden = true; el.dataset.key = v.key; el.setAttribute('role', 'option'); byKey.set(v.key, it); inView.observe(el); }
       it.no.textContent = i + 1; it.el.id = 'ov' + i; it.title = deck.T(v.title); it.look = look(v);
       const sig = JSON.stringify([deck.lang, v.ed, v.part, v.steps.map(s => s.uid), all]); if (sig !== it.sig) { it.sig = sig; redo(it); }
       return it;
@@ -59,10 +64,10 @@ export function initOverview(deck) {
     if (drag) stop(); mark();
   }
   function mark() {
-    const x = t(), n = chosen().length, edit = !!tools();
+    const x = t(), n = chosen().length, edit = !!tools(), noted = edit ? tools().noted() : new Set();
     items.forEach((it, i) => { const on = sel.has(it.key), cur = it.key === act; it.el.classList.toggle('sel', on); it.el.classList.toggle('cur', cur); it.el.setAttribute('aria-selected', edit ? on : cur);
-      const now = fresh(it), old = last.pages.get(it.key), how = now === 'new' || old === 'new' ? 'new' : now || old, s = !how ? '' : now ? x.cur[now] : `${x[how]} ${day(last.at)}`;
-      it.el.classList.toggle('chg', how === 'chg'); it.el.classList.toggle('new', how === 'new'); it.el.title = it.title + (s ? '\n' + s : ''); it.el.setAttribute('aria-label', `${i + 1} ${it.title}${s ? ', ' + s : ''}`);
+      const now = fresh(it), old = last.pages.get(it.key), how = now === 'new' || old === 'new' ? 'new' : now || old, nb = noted.has(it.key), s = [!how ? '' : now ? x.cur[now] : `${x[how]} ${day(last.at)}`, nb ? x.note : ''].filter(Boolean).join('\n'); it.nb.hidden = !nb;
+      it.el.classList.toggle('chg', how === 'chg'); it.el.classList.toggle('new', how === 'new'); it.el.title = it.title + (s ? '\n' + s : ''); it.el.setAttribute('aria-label', `${i + 1} ${it.title}${s ? ', ' + s.replace('\n', ', ') : ''}`);
       if (cur) list.setAttribute('aria-activedescendant', 'ov' + i); });
     cnt.textContent = n > 1 ? x.sel(n) : x.pages(items.length); list.setAttribute('aria-multiselectable', edit);
     [bCopy, bPaste, bDel].forEach(b => { b.hidden = !edit; b.textContent = x[b.dataset.b]; }); bCopy.disabled = !n; bDel.disabled = !n || n >= items.length;
@@ -85,6 +90,8 @@ export function initOverview(deck) {
     if (!tools().remove(keys)) return; only(next); go(next); mark(); reveal(next);
   }
 
+  const openNote = key => { only(key); act = key; mark(); tools().openNote(key); };
+
   // ---------- mouse: click, drag ----------
   let drag = null;
   function click(key, e) {
@@ -105,7 +112,7 @@ export function initOverview(deck) {
   function stop() { if (!drag) return; if (drag.ghost) drag.ghost.remove(); items.forEach(i => i.el.classList.remove('mv')); line.hidden = true; drag = null; }
   list.addEventListener('pointerdown', e => {
     const el = e.target.closest('.ovit'); if (e.button || !el) return; e.preventDefault(); if (document.activeElement && document.activeElement !== body) document.activeElement.blur(); list.focus({preventScroll: true});
-    drag = {key: el.dataset.key, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, id: e.pointerId};
+    drag = {key: el.dataset.key, note: !!e.target.closest('.ovnb'), x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, id: e.pointerId};
   });
   list.addEventListener('pointermove', e => {
     if (!drag || e.pointerId !== drag.id) return; drag.x = e.clientX; drag.y = e.clientY;
@@ -119,7 +126,7 @@ export function initOverview(deck) {
   });
   list.addEventListener('pointerup', e => {
     const d = drag; if (!d || e.pointerId !== d.id) return; stop();
-    if (!d.ghost) { if (byKey.has(d.key)) click(d.key, e); return; }
+    if (!d.ghost) { if (byKey.has(d.key)) d.note && tools() ? openNote(d.key) : click(d.key, e); return; }
     if (tools()) { const keys = chosen(); tools().move(keys, d.before); mark(); reveal(keys[0]); }
   });
   list.addEventListener('pointercancel', stop); addEventListener('blur', stop);
@@ -146,6 +153,7 @@ export function initOverview(deck) {
   grip.onpointerup = grip.onpointercancel = () => { grip.onpointermove = null; grip.classList.remove('on'); store('sr-ovw', width); };
   grip.ondblclick = () => { setW(DEF); store('sr-ovw', width); };
   grip.onkeydown = e => { const d = {ArrowLeft: -20, ArrowRight: 20}[e.key]; if (d) { e.preventDefault(); e.stopPropagation(); setW(width + d); store('sr-ovw', width); } };
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && tools()) refresh(); });      // annotations made meanwhile in another window
   addEventListener('resize', () => { if (open && width > most()) setW(width); });
 
   // ---------- open, close, follow the stage ----------
@@ -158,7 +166,7 @@ export function initOverview(deck) {
   bt.onclick = () => toggle(); deck.onLang(label); label(); deck.overview = {toggle, refresh, paste, has: n => open && pn.contains(n), get clip() { return clip; }, get open() { return open; }};
   let was = false, seen = null;                                                                // was = editing, seen = the page on the stage in the last frame
   deck.onPages.push(() => {                                                                    // during a gesture on the stage only now and then
-    if (!!tools() !== was) { was = !was; start = was ? new Map(deck.VIEW.map(v => [v.key, look(v)])) : null; if (was && open) only(act); sync(); return; }
+    if (!!tools() !== was) { was = !was; start = was ? new Map(deck.VIEW.map(v => [v.key, look(v)])) : null; if (was && open) only(act); sync(); if (was) refresh(); return; }
     if (items.length !== deck.VIEW.length || items.some((it, i) => it.key !== deck.VIEW[i].key)) sync(); else if (!later) later = setTimeout(sync, 200);
   });
   deck.onFrames.push(() => {

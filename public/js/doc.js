@@ -331,6 +331,31 @@ document.querySelectorAll('[data-copy]').forEach(b=>b.onclick=()=>copy(b.dataset
 </script></body></html>`;
 }
 
+// ---------- the changes of a document, one by one ----------
+// recsOf(doc): every change of the document, id → {t, key, id, i, j}. t: i intro · o order · p page · h hidden page · n title ·
+// s narration step · e changed stage item · b added stage item; j = its value, to tell whether it changed
+export const idOf = (t, key, id = '') => [t, key, id].join('\u0001');
+export const recsOf = d => {
+  const M = new Map(), J = JSON.stringify, put = (t, key, id, v, i) => M.set(idOf(t, key, id), {t, key, id, i, j: J(v)});
+  for (const k in d.intro || {}) put('i', '', k, d.intro[k]); if (d.order) put('o', '', '', d.order);
+  for (const [k, p] of Object.entries(d.pages || {})) { put('p', k, '', p.of || ''); if (p.of == null) { put('n', k, '', p.title); (p.steps || []).forEach((s, i) => put('s', k, s.id, s.text, i)); } }
+  for (const [k, e] of Object.entries(d.scenes || {})) {
+    if (e.hide) put('h', k, '', 1); if (e.title != null) put('n', k, '', e.title);
+    (e.steps || []).forEach(s => put('s', k, J(s.src), [s.text, s.hide], s.j)); (e.add || []).forEach(s => put('s', k, s.id, s.text));
+    (e.edits || []).forEach(s => put('e', k, s.id, s)); (e.blocks || []).forEach(s => put('b', k, s.id, s));
+  }
+  return M;
+};
+// The pages (of `keys`, the pages shown) that have annotations: where the annotation document differs from the version it was made on
+// (base = recsOf of that version). The opening counts for the first page, the end for the last; the order of the pages for none.
+export function notedPages(base, note, keys) {
+  const now = recsOf(note), T = note.trail || {}, out = new Set(), has = new Set(keys);
+  const add = (id, r) => { const k = r.t === 'i' ? r.id === 'end' ? keys[keys.length - 1] : keys[0] : r.key === '*' ? (T[id] || [])[1] ?? keys[0] : r.key; if (r.t !== 'o' && has.has(k)) out.add(k); };
+  for (const [id, r] of now) if (!base.has(id) || base.get(id).j !== r.j) add(id, r);
+  for (const [id, r] of base) if (!now.has(id)) add(id, r);
+  return out;
+}
+
 // ---------- the last round of changes, from the change history (newest entry first) ----------
 // → {at, pages: Map(page key → 'new' | 'chg')}. Edits made on the page less than two hours apart are one round; a round of the AI
 // assistant (by: 'note') stands alone. A page whose title was changed is recorded as one page gone and one new: that counts as changed.

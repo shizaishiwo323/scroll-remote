@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {dots, flatten, inkDist, matches, signature} from '../public/js/shapes.js';
-import {blockRange, buildView, clipPages, editText, findEdit, hidePages, lastRound, movePages, outline, outlineHtml, outlineMd, pageOrder, pastePages, setL, toDyn} from '../public/js/doc.js';
+import {blockRange, buildView, clipPages, editText, findEdit, hidePages, lastRound, movePages, notedPages, recsOf, outline, outlineHtml, outlineMd, pageOrder, pastePages, setL, toDyn} from '../public/js/doc.js';
 import {notesOf, pack, plain, timing} from '../public/js/ooxml.js';
 
 const A = {title: 'A', steps: ['a0', 'a1', 'a2']}, B = {title: {zh: '乙', en: 'B'}, steps: [{zh: '零', en: 'zero'}], part: 1}, C = {title: 'A', steps: ['c0']}, S = [A, B, C];
@@ -106,6 +106,16 @@ test('last round of changes: new, changed, renamed, deleted; edits close togethe
   assert.deepEqual(got([{at: H, by: 'note', pages: [add('new title', 'new title the same long narration'), del('old title', 'old title the same long narration'), del('X', 'quite different words')]}]), {'new title': 'chg'});
   assert.deepEqual(got([{at: H, by: 'edit', pages: [chg('S', {before: null, beforeText: 'one', afterText: 'one two'})]}]), {S: 'chg'});       // only a step is new
   assert.equal(lastRound([{at: 7, by: 'edit', pages: [chg('A')]}]).at, 7);
+});
+
+test('pages with annotations: only what differs from the version they were made on', () => {
+  const base = {scenes: {A: {edits: [{id: 'e1', kind: 'text', src: 'one', dx: 5}]}, B: {blocks: [{id: 'b1', type: 'text', text: 'x'}]}}}, K = ['A', 'B', 'C', 'p1'], copy = () => JSON.parse(JSON.stringify(base));
+  const got = (f, keys = K) => { const n = copy(); f(n); return [...notedPages(recsOf(base), n, keys)].sort().join(); };
+  assert.equal(got(() => {}), ''); assert.equal(got(n => { n.scenes.A.edits[0].dx = 9; }), 'A'); assert.equal(got(n => { delete n.scenes.B; }), 'B');
+  assert.equal(got(n => { n.scenes.C = {hide: true}; }), 'C'); assert.equal(got(n => { n.scenes.C = {steps: [{j: 0, src: 'c0', text: 'new'}]}; n.scenes.A.title = 'T'; }), 'A,C');
+  const page = n => { n.pages = {p1: {title: 'P', steps: [{id: 's', text: 'p'}]}}; n.order = ['p1', 'A', 'B', 'C']; }; assert.equal(got(page), 'p1'); assert.equal(got(page, ['A', 'B', 'C']), '');
+  assert.equal(got(n => { n.order = ['B', 'A', 'C']; }), ''); assert.equal(got(n => { n.intro = {h1: 'H'}; }), 'A'); assert.equal(got(n => { n.intro = {end: 'E'}; }), 'p1');
+  assert.equal(got(n => { n.scenes['*'] = {edits: [{id: 'e9', kind: 'text', src: 'part', text: 'q'}]}; n.trail = {'e\u0001*\u0001e9': [1, 'C', 'b0']}; }), 'C');
 });
 
 // ---------- PowerPoint ----------

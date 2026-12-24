@@ -132,6 +132,8 @@ The button at the top left opens a column of thumbnails. It takes the place of t
 
 **What changed last.** Whoever may edit sees coloured frames in the column: orange = changed in the last round, green = new. A round is one time of editing on the page (edits less than two hours apart count as one) or one entry recorded with `tools/history.mjs`; pages changed while you are editing are marked at once. The time is in the tooltip.
 
+**Which pages have annotations.** While editing or annotating, a speech bubble at the lower right of a thumbnail means that the page has annotations not handled yet. Click the bubble: when annotating it goes to the annotation and selects it (click again for the next one on that page), when editing it opens the preview, plain / annotated, at that page. The bubbles are gone once the annotations are cleared (`tools/notes.mjs --clear`); earlier rounds are under "Changes → Annotations". A page added in the annotations shows only when annotating, and a change of the page order alone gives no bubble.
+
 Narration belongs to its page and goes along when the page is moved, deleted or copied. A copy is edited on its own; the original stays as it is.
 
 ## Export to PowerPoint

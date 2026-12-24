@@ -12,7 +12,7 @@
 // Annotation mode (opts.note) is the same editor on a second document: nothing done there is shown to viewers, it is what the
 // AI assistant is asked to change. Saving in edit mode adds pictures of the changed pages, before and after, to the change history.
 // Every change goes through commit() / touch(), which mutate a copy of the edit document (format: see doc.js).
-import {pageOrder, movePages, hidePages, clipPages, pastePages, sceneKeys, blockRange, setL, sameSrc, norm, toDyn, editText, findEdit} from './doc.js';
+import {idOf, recsOf, notedPages, pageOrder, movePages, hidePages, clipPages, pastePages, sceneKeys, blockRange, setL, sameSrc, norm, toDyn, editText, findEdit} from './doc.js';
 import {STAGE} from './engine.js';
 import {dots, inkDist, matches, signature} from './shapes.js';
 import * as carry from './carry.js';
@@ -90,23 +90,9 @@ export async function openEditor(deck, api, onToggle, opts = {}) {
   };
 
   // ---------------------------------------------------------------- where the changes are
-  // recsOf(doc): every change of the document, id → {t, key, id, i, j}. t: i intro · o order · p page · h hidden page · n title ·
-  // s narration step · e changed stage item · b added stage item; j = its value, to tell whether it changed
-  const idOf = (t, key, id = '') => [t, key, id].join('\u0001');
-  const recsOf = d => {
-    const M = new Map(), J = JSON.stringify, put = (t, key, id, v, i) => M.set(idOf(t, key, id), {t, key, id, i, j: J(v)});
-    for (const k in d.intro || {}) put('i', '', k, d.intro[k]); if (d.order) put('o', '', '', d.order);
-    for (const [k, p] of Object.entries(d.pages || {})) { put('p', k, '', p.of || ''); if (p.of == null) { put('n', k, '', p.title); (p.steps || []).forEach((s, i) => put('s', k, s.id, s.text, i)); } }
-    for (const [k, e] of Object.entries(d.scenes || {})) {
-      if (e.hide) put('h', k, '', 1); if (e.title != null) put('n', k, '', e.title);
-      (e.steps || []).forEach(s => put('s', k, J(s.src), [s.text, s.hide], s.j)); (e.add || []).forEach(s => put('s', k, s.id, s.text));
-      (e.edits || []).forEach(s => put('e', k, s.id, s)); (e.blocks || []).forEach(s => put('b', k, s.id, s));
-    }
-    return M;
-  };
   // doc.trail = {<id from recsOf>: [time, page key, step uid]}: when a change was made last, and for a stage item the step that was open then.
-  // Annotations start from what viewers see (theirs); that part is not an annotation.
-  const theirs = NOTE ? recsOf(pub || {}) : new Map();
+  // Annotations start from what viewers saw then (theirs; opts.base when the deck was edited since); that part is not an annotation.
+  const theirs = NOTE ? recsOf(opts.base || pub || {}) : new Map();
   let known = recsOf(doc), spot = null, traceT = 0, places = null, at = null;                   // places = cache of placesOf(); at = the place that was visited last
   const traceAt = () => { const c = cur(); spot = [c.v.key, c.st.uid]; clearTimeout(traceT); traceT = setTimeout(() => { trace(); nav(); }, 250); };
   const retrace = () => { clearTimeout(traceT); known = recsOf(doc); spot = null; places = null; at = null; nav(); };      // another document: what differs was not changed just now
@@ -535,8 +521,26 @@ export async function openEditor(deck, api, onToggle, opts = {}) {
     focusStep(deck.STEPS.findIndex(q => q.uid === s));
   }
   const movePage = (vi, d) => { if (deck.VIEW[vi + d]) deck.pageTools.move([deck.VIEW[vi].key], d < 0 ? deck.VIEW[vi - 1].key : (deck.VIEW[vi + 2] || {}).key); };
+  // the annotations not yet handled, for the marks in the page overview: the ones being made, or in edit mode the ones on the server
+  let pend = null;                                                                              // {note, base: recsOf(the version they were made on)}
+  const noted = () => { const keys = deck.VIEW.map(v => v.key); return NOTE ? notedPages(theirs, doc, keys) : pend ? notedPages(pend.base, pend.note, keys) : new Set(); };
+  async function readNotes() {
+    if (NOTE || !opts.notes) return; const n = await opts.notes.load().catch(() => undefined); if (n === undefined) return;      // offline: the marks stay as they are
+    if (!n || n.of == null) { pend = null; return; } if (pend && pend.note.rev === n.rev) return;
+    pend = {note: n, base: recsOf(n.of ? await api.load(n.of).catch(() => null) || pub || {} : {})};
+  }
+  async function openNote(key) {                                                                // annotating: go to the annotations of the page, one after the other; editing: preview them
+    const page = () => { const vi = deck.VIEW.findIndex(v => v.key === key); if (vi >= 0) deck.jump(deck.firstOf[vi] + 1); };
+    if (NOTE) {
+      unpeek(); trace(); const L = placesOf().filter(p => deck.VIEW[p.k < 0 ? 0 : deck.STEPS[p.k].scene].key === key).sort((a, b) => a.k - b.k), j = (L.findIndex(p => p.k === at) + 1) % L.length;
+      if (L.length) goPlace(L[j], j, L.length); else page(); return;
+    }
+    if (!pend) return; const n = pend.note; if (!P || P.note !== n) { await peekNotes(n, t().notePending); if (!P || closed) return; P.note = n; }
+    const s = P.spots.findIndex(q => q.key === key); if (s >= 0) { P.s = s; P.v = 1; showPeek(); } else { unpeek(); page(); }      // else: nothing to see on the stage or in the narration
+  }
   // whole pages, also used by the page overview (overview.js). Each call is one step for Undo.
   deck.pageTools = {
+    noted, readNotes, openNote,
     move(keys, before) { const next = clone(doc); if (movePages(deck.scenes, next, keys, before)) commit(() => { doc = next; }); },      // before = page key; none = to the end
     remove(keys) { if (keys.length >= deck.VIEW.length) { say(t().last); return false; } select(null); commit(() => hidePages(doc, keys)); say(t().goneP(keys.length), [[t().undo, () => travel(undo, redo)]]); return true; },
     clip: keys => clipPages(deck.scenes, doc, keys),
@@ -774,7 +778,7 @@ export async function openEditor(deck, api, onToggle, opts = {}) {
   const mainStore = () => NOTE ? opts.log : api.local ? null : api, noteStore = () => NOTE ? api : opts.notes;
   async function peekNotes(nd, title) {                     // annotations: next to the version they were made on
     const x = t(), M = mainStore(), plain = nd.of && M ? await M.load(nd.of).catch(() => null) : null;
-    peekDocs(title, {label: x.pvPlain, doc: {scenes: {}, ...(plain || pub || {})}}, {label: x.pvNote, doc: {scenes: {}, ...nd}});
+    await peekDocs(title, {label: x.pvPlain, doc: {scenes: {}, ...(plain || pub || {})}}, {label: x.pvNote, doc: {scenes: {}, ...nd}});
   }
   async function peekRound(g, D) {                          // a round of annotations that the AI assistant has handled
     const N = noteStore(), rev = g.noteRev || Math.max(0, ...(D.NH || []).filter(h => h.at <= g.at).map(h => h.rev)), nd = rev && N ? await N.load(rev).catch(() => null) : null;

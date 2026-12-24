@@ -140,6 +140,9 @@ html:not(.js) .app,html:not(.js) .topbar{display:none}
 .ovhd{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-height:38px;padding:12px 14px 10px 72px;border-bottom:1px solid var(--line)}.ovhd .cnt{margin-right:auto;font-size:14px;color:var(--dim);white-space:nowrap}
 .ovls{position:relative;flex:1;overflow-y:auto;overscroll-behavior:contain;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));align-content:start;gap:4px;padding:10px 14px 40px 6px;outline:none;user-select:none;-webkit-user-select:none}
 .ovit{display:grid;grid-template-columns:30px minmax(0,1fr);gap:6px;padding:5px;border-radius:8px;cursor:pointer}.ovit .n{text-align:right;font:13px var(--f-mono);color:var(--dim)}
+.ovit .n,.ovit canvas,.ovnb{grid-row:1}.ovit canvas,.ovnb{grid-column:2}
+/* the page has annotations that are not handled yet (while editing or annotating) */
+.ovnb{z-index:1;align-self:end;justify-self:end;margin:0 8px 8px 0;display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:#FF8A7A;color:#070A10;box-shadow:0 0 0 2px #FFFFFF,0 1px 6px rgba(0,0,0,.45)}.ovnb[hidden]{display:none}.ovnb:hover{transform:scale(1.15)}.ovnb svg{width:17px;height:17px;display:block}
 .ovit canvas{display:block;width:100%;aspect-ratio:16/9;border-radius:5px;box-shadow:0 0 0 1px var(--line)}.ovit:hover canvas{box-shadow:0 0 0 2px var(--line)}
 .ovit.cur .n{color:var(--ink);font-weight:800}.ovit.cur canvas{box-shadow:0 0 0 2px var(--gold)}
 .ovit.sel{background:rgba(124,196,255,.24)}.ovit.sel canvas{box-shadow:0 0 0 3px #3B8FE0}.ovls:focus-visible .ovit.cur canvas{outline:2px solid var(--ink);outline-offset:4px}.ovit.mv{opacity:.35}
