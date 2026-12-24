@@ -3,6 +3,8 @@
 //   /ws/<ROOM>     WebSocket. One Durable Object per room.
 //                  role=ctrl&key=<room key>   control device(s): their messages are broadcast to everyone else
 //                                             (&desk=1: the page that made the links; it manages the room and does not steer)
+//                                             &desk=0&cid=<page load>: a control page. One steers at a time: the page opened or
+//                                             reloaded last (&take=1). A page that only reconnects never takes over.
 //                  role=view&tok=<token>      screens: receive only; need a valid, unexpired token
 //   /api/config    {public, maxHours, screenHosts} for the page
 //   /api/check     ?s=ROOM-TOKEN → 204 valid / 410 expired (screens call this after a disconnect)
@@ -31,7 +33,8 @@
 //   VIEWERS_EDIT  "1" = whoever opens the site with the VIEW_KEY link may also edit; no edit key needed. Screen links never can.
 //   PRIVATE       "1" = stay closed even if the VIEW_KEY secret is missing. COOKIE: name of the view cookie (default srk).
 //
-// The latest state is kept in memory only (it changes ~15×/s; writing it to storage would be wasteful).
+// The latest state is kept in memory and written to storage at most once a second (it changes ~15×/s), so that the page that takes
+// over control goes on where the screens are.
 // When a screen joins, the control side is asked to resend. Expiry and cleanup run on Durable Object alarms.
 
 import {outline, outlineHtml, outlineMd, readerDocHtml, readerIndexHtml} from "../../public/js/doc.js";
@@ -39,8 +42,12 @@ import {outline, outlineHtml, outlineMd, readerDocHtml, readerIndexHtml} from ".
 const TOK = /^[A-Za-z0-9]{10,40}$/, KEY = /^[A-Za-z0-9]{8,64}$/;
 const CLEAN_MS = 24 * 36e5;   // forget a room this long after its link expired
 
+const parse = s => { try { return JSON.parse(s); } catch (e) { return null; } };
 export class Room {
-  constructor(state, env) { this.state = state; this.env = env; }
+  constructor(state, env) { this.state = state; this.env = env; this.last = null; this.timer = null; }
+  keep(msg) { this.last = msg; if (!this.timer) this.timer = setTimeout(() => { this.timer = null; if (this.last) this.state.storage.put("last", this.last); }, 1000); }
+  async forget() { clearTimeout(this.timer); this.timer = this.last = null; await this.state.storage.delete("last"); }
+  steers(ws) { const a = ws.deserializeAttachment(); return !!(a && a.hold); }
   get maxMs() { return (Number(this.env.MAX_HOURS) || 744) * 36e5; }
   tag(ws) { const t = this.state.getTags(ws); return t.includes("desk") ? "desk" : t.includes("ctrl") ? "ctrl" : "view"; }
   peers(gone) { const p = {view: 0, ctrl: 0, desk: 0}; for (const ws of this.state.getWebSockets()) if (ws !== gone) p[this.tag(ws)]++; return p; }      // ctrl = control pages, desk = pages that manage the room
@@ -66,15 +73,26 @@ export class Room {
     } else if (!(await this.valid(u.searchParams.get("tok")))) return new Response("expired", {status: 410});
     const [client, server] = Object.values(new WebSocketPair());
     const c = await this.cfg();
-    this.state.acceptWebSocket(server, tag === "ctrl" && u.searchParams.get("desk") === "1" ? ["ctrl", "desk"] : [tag]);
+    const steer = tag === "ctrl" && u.searchParams.get("desk") === "0", cid = u.searchParams.get("cid") || "", take = u.searchParams.get("take") === "1";      // without desk: a page from before control pages existed; it may manage
+    const m = steer ? await this.state.storage.get(["holder", "last"]) : null;      // no await from here on: two pages that arrive together get one after the other
+    this.state.acceptWebSocket(server, tag === "ctrl" && !steer ? ["ctrl", "desk"] : [tag]);
     server.send(JSON.stringify(tag === "ctrl" ? {t: "cfg", ...c} : {t: "free", on: c.free}));
+    if (steer) {
+      const now = this.holder || m.get("holder"), hold = take || !now || now === cid, last = this.last || m.get("last");
+      if (hold) {
+        this.holder = cid; this.state.storage.put("holder", cid);
+        for (const o of this.state.getWebSockets("ctrl")) if (o !== server && this.steers(o)) { o.serializeAttachment({hold: false}); try { o.send('{"t":"hold","on":false}'); } catch (e) {} }
+      }
+      server.serializeAttachment({hold}); server.send(JSON.stringify({t: "hold", on: hold, s: take && last ? parse(last) : null}));
+    }
     this.send("ctrl", JSON.stringify({t: "peers", ...this.peers()}));
     if (tag === "view") this.send("ctrl", '{"t":"join"}');
     return new Response(null, {status: 101, webSocket: client});
   }
 
   async webSocketMessage(ws, msg) {
-    if (!this.state.getTags(ws).includes("ctrl") || typeof msg !== "string" || msg.length > 4000) return;
+    const who = this.tag(ws); if (who === "view" || typeof msg !== "string" || msg.length > 4000) return;
+    if (who === "ctrl" && !this.steers(ws)) return;               // another page has taken over
     if (msg.startsWith('{"t":"cfg"')) {                           // control sets token / expiry / screen host / free roaming
       let m; try { m = JSON.parse(msg); } catch (e) { return; }
       const old = await this.cfg(), now = Date.now(), hosts = screenHosts(this.env);
@@ -83,12 +101,14 @@ export class Room {
       const host = hosts.includes(m.host) ? m.host : (hosts.includes(old.host) ? old.host : null);
       const free = typeof m.free === "boolean" ? m.free : old.free;
       await this.state.storage.put({tok, exp, host, free});
+      if (exp <= now || old.exp <= now) await this.forget();      // the next talk starts from the beginning
       await this.state.storage.setAlarm(exp > now ? exp : now + CLEAN_MS);
       if (tok !== old.tok || exp <= now) this.expireViews();      // new token or expired: old screens go dark
       if (free !== old.free) this.send("view", JSON.stringify({t: "free", on: free}));
       this.send("ctrl", JSON.stringify({t: "cfg", tok, exp, host, free}));
       return;
     }
+    if (msg.startsWith('{"t":"s"')) { if (who === "desk") return; this.keep(msg); }
     for (const o of this.state.getWebSockets()) if (o !== ws) { try { o.send(msg); } catch (e) {} }
   }
   expireViews() { for (const v of this.state.getWebSockets("view")) { try { v.send('{"t":"expired"}'); v.close(4001, "expired"); } catch (e) {} } }
@@ -96,7 +116,7 @@ export class Room {
     const c = await this.cfg(), now = Date.now();
     if (c.exp > now) return this.state.storage.setAlarm(c.exp);
     this.expireViews(); this.send("ctrl", JSON.stringify({t: "cfg", ...c}));
-    if (now >= (c.exp || 0) + CLEAN_MS && this.state.getWebSockets("ctrl").length === 0) await this.state.storage.deleteAll();   // free the room
+    if (now >= (c.exp || 0) + CLEAN_MS && this.state.getWebSockets("ctrl").length === 0) { this.holder = this.last = null; await this.state.storage.deleteAll(); }   // free the room
     else await this.state.storage.setAlarm(Math.max(now + 60e3, (c.exp || now) + CLEAN_MS));
   }
   async webSocketClose(ws, code) {

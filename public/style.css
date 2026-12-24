@@ -73,7 +73,7 @@ body.screen.free{touch-action:none;overscroll-behavior:none}body.screen.free .st
 body.screen.free .stage{flex:none;margin:auto;touch-action:none;width:min(100vw,calc((100dvh - var(--barh))*16/9))}
 body.screen.free .timeline{display:grid!important;box-sizing:border-box;height:var(--barh);width:min(100vw,max(calc((100dvh - var(--barh))*16/9),640px));padding:8px 20px env(safe-area-inset-bottom,0px);align-content:center}
 body.screen.free .tlrow{display:flex}body.screen.free .sstat{bottom:calc(96px + env(safe-area-inset-bottom,0px))}
-body.control .brand{display:none}.cstat{margin-right:auto;padding-right:8px;font-size:13px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body.control .brand{display:none}#bFree{flex:none;white-space:nowrap}.cstat{margin-right:auto;padding-right:8px;font-size:13px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 body.screen.idle,body.screen.idle *{cursor:none!important}
 .sstat{position:fixed;left:16px;bottom:14px;z-index:30;font-size:13px;color:var(--dim);background:rgba(7,10,16,.8);padding:7px 12px;border-radius:8px;transition:opacity .8s;pointer-events:none}
 .sdead{position:fixed;inset:0;z-index:60;background:#000;color:var(--dim);display:grid;place-items:center;text-align:center;font-size:18px}.sdead b{display:block;color:var(--ink);font-size:24px;margin-bottom:8px}

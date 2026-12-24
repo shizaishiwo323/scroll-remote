@@ -2,6 +2,7 @@
 //   Desk    (the page where "Present" is pressed): makes the links and manages them. Its address stays as it is and its scrolling moves
 //           nothing; it only tells the others when a new revision of the edit document was saved: {t: 'rev', r}.
 //   Control (?room=ROOM&key=KEY, phone or laptop): scrolls the deck; its state {k, f, az, el, z, lang, r} goes to the relay. No editing.
+//           One control page steers at a time: the one opened or reloaded last. It goes on where the screens are; the others follow it.
 //   r = revision of the edit document: a device that has an older one reloads the document first.
 //   Screen  (?s=ROOM-TOKEN):  stage only, follows the state. The token has an expiry set by the desk.
 //   Free roaming (cfg.free, switched on the control page or in the panel): screens show the progress bar and are moved by whoever opened them.
@@ -23,13 +24,13 @@ const TX = {
     to: d => `→ 到期 ${d}`, expAt: (d, l) => `到期 <b>${d}</b> · 剩余 ${l}`, dead: '<b>已失效</b>，放映链接已打不开', gen: '正在生成链接…', conn: '正在连接…', on: '已连接',
     views: (n, free) => n ? `${n} 个放映端${free ? '自由滑动' : '在跟随'}` : '还没有放映端', phones: n => n ? `${n} 个控制端` : '还没有控制端', tip: '在控制链接的页面上滚动，放映端同步翻页。本页只管理和编辑，滚动不影响放映。',
     end: '结束放映（链接失效）', close: '关闭', taken: '房间被占用，正在换一个…', denied: '这个站点需要管理密钥才能放映。',
-    sOk: '放映端 · 已连接 · 双击全屏', sWait: '放映端 · 等待连接 · 双击全屏', sLocal: '放映端 · ← → 或翻页笔切换 · 双击全屏', lost: '连接断开，正在重连…', sDead: ['放映链接已失效', '请向演讲者索取新的链接']},
+    sOk: '放映端 · 已连接 · 双击全屏', sWait: '放映端 · 等待连接 · 双击全屏', other: '其他设备正在控制，刷新取回', sLocal: '放映端 · ← → 或翻页笔切换 · 双击全屏', lost: '连接断开，正在重连…', sDead: ['放映链接已失效', '请向演讲者索取新的链接']},
   en: {present: 'Present', title: 'Present on another screen', fp: 'This device’s fingerprint', room: 'Room code', screen: 'Screen link — open on the big screen / projector computer (stage only)', remote: 'Control link — open on your phone (controls only, no editing)', free: on => `Free scroll: ${on ? 'on' : 'off'}`, freeLb: 'Free scrolling on the screen link',
     copy: 'Copy', copied: 'Copied', open: 'Open window', valid: 'Screen link validity', units: ['d', 'h', 'min'], set: 'Apply duration', kill: 'Expire now', renew: 'New link',
     to: d => `→ expires ${d}`, expAt: (d, l) => `Expires <b>${d}</b> · ${l} left`, dead: '<b>Expired</b> — the screen link no longer opens', gen: 'Generating link…', conn: 'Connecting…', on: 'Connected',
     views: (n, free) => n ? `${n} screen${n > 1 ? 's' : ''} ${free ? 'roaming' : 'following'}` : 'No screen yet', phones: n => n ? `${n} control device${n > 1 ? 's' : ''}` : 'no control device yet', tip: 'Scroll on the page of the control link and every screen follows. This page only manages and edits; scrolling it moves nothing.',
     end: 'Stop presenting (link expires)', close: 'Close', taken: 'Room taken, trying another…', denied: 'This site needs the admin key to present.',
-    sOk: 'Screen · connected · double-click for full screen', sWait: 'Screen · waiting for connection · double-click for full screen', sLocal: 'Screen · ← → or a clicker · double-click for full screen', lost: 'Connection lost, reconnecting…', sDead: ['This screen link has expired', 'Ask the presenter for a new link']},
+    sOk: 'Screen · connected · double-click for full screen', sWait: 'Screen · waiting for connection · double-click for full screen', other: 'Another device has control; reload to take it back', sLocal: 'Screen · ← → or a clicker · double-click for full screen', lost: 'Connection lost, reconnecting…', sDead: ['This screen link has expired', 'Ask the presenter for a new link']},
 };
 
 // Device fingerprint → hex SHA-256. Only a short hash prefix is ever used (as the room code).
@@ -48,21 +49,22 @@ export async function initRemote(deck, {reload} = {}) {
   const QS = new URLSearchParams(location.search), t = () => TX[deck.lang] || TX.en;
   const CFG = await fetch('/api/config', {cache: 'no-store'}).then(r => r.ok ? r.json() : null).catch(() => null) || {public: false, maxHours: 744, screenHosts: []};
   const LOCAL = /^(127\.0\.0\.1|localhost)$/.test(location.hostname);
-  const S = {room: null, key: null, role: null, ws: null, ok: false, opened: false, views: 0, phones: 0, free: false, last: null, quiet: false, sentRev: 0, retry: 1000, tok: null, exp: 0, host: null, dead: false, attempt: 0, fp: null, lastSent: '', lastSendT: 0, lastApply: 0, note: ''};
+  const S = {room: null, key: null, role: null, ws: null, ok: false, opened: false, views: 0, phones: 0, free: false, last: null, quiet: false, sentRev: 0, cid: rid(12, AL), hold: false, held: false, retry: 1000, tok: null, exp: 0, host: null, dead: false, attempt: 0, fp: null, lastSent: '', lastSendT: 0, lastApply: 0, note: ''};
   let ADMIN = null; try { ADMIN = localStorage.getItem('sr-admin'); } catch (e) {}
   const DEF_MS = Math.min(2 * 36e5, CFG.maxHours * 36e5);
 
   const wsURL = () => (location.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + location.host + '/ws/' + S.room + '?role=' + S.role +
-    (S.role === 'ctrl' ? '&key=' + S.key + '&desk=' + (deck.CONTROL ? 0 : 1) + (ADMIN ? '&admin=' + encodeURIComponent(ADMIN) : '') : '&tok=' + S.tok);
+    (S.role === 'ctrl' ? '&key=' + S.key + (deck.CONTROL ? `&desk=0&cid=${S.cid}&take=${S.held ? 0 : 1}` : '&desk=1') + (ADMIN ? '&admin=' + encodeURIComponent(ADMIN) : '') : '&tok=' + S.tok);
   function connect() {
     if (!S.room || S.dead) return; let ws; try { ws = new WebSocket(wsURL()); } catch (e) { return; } S.ws = ws; S.opened = false;
     ws.onopen = () => { S.ok = S.opened = true; S.retry = 1000; S.note = ''; S.sentRev = 0; if (S.role === 'ctrl') sendState(true); ui(); };
-    ws.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch (_) { return; }
+    ws.onmessage = e => { if (S.ws !== ws) return; let m; try { m = JSON.parse(e.data); } catch (_) { return; }
       if (m.t === 's') applyRemote(m); else if (m.t === 'join') sendState(true); else if (m.t === 'peers') { S.views = m.view | 0; S.phones = m.ctrl | 0; ui(); }
+      else if (m.t === 'hold') { S.held = true; if (m.on && m.s) applyRemote(m.s); S.hold = !!m.on; S.lastApply = 0; sendState(true); ui(); }      // held: only opening or reloading the page takes control, reconnecting does not
       else if (m.t === 'rev') newer(m.r); else if (m.t === 'free' && S.role === 'view') { deck.setFree(!!m.on); if (!m.on && S.last) applyRemote(S.last); }      // off: back to where the presenter is
       else if (m.t === 'cfg') onCfg(m); else if (m.t === 'expired' && S.role === 'view') markDead(); };
     ws.onclose = () => {
-      S.ok = false; ui(); if (S.ws !== ws || !S.room || S.dead) return;
+      if (S.ws === ws) { S.ok = S.hold = false; ui(); } if (S.ws !== ws || !S.room || S.dead) return;
       const again = () => { setTimeout(connect, S.retry); S.retry = Math.min(S.retry * 1.6, 10000); };
       if (S.role === 'view') fetch(`/api/check?s=${S.room}-${S.tok}`, {cache: 'no-store'}).then(r => r.status === 410 ? markDead() : again(), again);
       else if (!S.opened && CFG.public && S.fp && S.attempt < 6) { S.attempt++; S.note = t().taken; claimRoom(); }   // fingerprint room owned by another key
@@ -89,7 +91,7 @@ export async function initRemote(deck, {reload} = {}) {
   function applyRemote(m) {
     if (S.role === 'ctrl' && !deck.CONTROL) return;                    // the desk stays where it is
     newer(m.r); S.last = m;
-    if ((m.lang === 'zh' || m.lang === 'en') && m.lang !== deck.lang) deck.setLang(m.lang, deck.MODE === 'normal');
+    if ((m.lang === 'zh' || m.lang === 'en') && m.lang !== deck.lang) deck.setLang(m.lang, false);      // the place comes with the message
     if (deck.free && deck.local.t0 !== -1) return;                     // roaming; a screen that has just opened starts where the presenter is
     if (isFinite(m.az)) deck.U.az = m.az; if (isFinite(m.el)) deck.U.el = m.el; if (isFinite(m.z)) deck.U.zoom = clamp(m.z, .35, 2.5);
     const k = clamp(m.k | 0, 0, deck.STEPS.length - 1), f = clamp(+m.f || 0);
@@ -100,6 +102,7 @@ export async function initRemote(deck, {reload} = {}) {
   function sendState(force) {
     if (S.role !== 'ctrl' || !S.ws || S.ws.readyState !== 1) return;
     if (!deck.CONTROL) { if (deck.rev > S.sentRev && !document.body.classList.contains('noting')) { S.sentRev = deck.rev; S.ws.send(JSON.stringify({t: 'rev', r: deck.rev})); } return; }      // annotations have revisions of their own
+    if (!S.hold) return;
     const now = performance.now(); if (!force && now - S.lastApply < 500) return;
     const {k, f} = deck.posFromScroll(), U = deck.U, m = JSON.stringify({t: 's', k, f: +f.toFixed(3), az: +U.az.toFixed(3), el: +U.el.toFixed(3), z: +U.zoom.toFixed(3), lang: deck.lang, r: deck.rev});
     if (!force && (m === S.lastSent || now - S.lastSendT < 66)) return; S.lastSent = m; S.lastSendT = now; try { S.ws.send(m); } catch (e) {}
@@ -175,7 +178,7 @@ export async function initRemote(deck, {reload} = {}) {
     $('pSt').innerHTML = `${S.note ? esc(S.note) + '<br>' : ''}${S.ok ? `<b>${esc(x.on)}</b> · ${esc(x.phones(S.phones))} · ${esc(x.views(S.views, S.free))}` : esc(x.conn)}<br>${esc(x.tip)}`;
   }
   setInterval(() => { updatePanel(); if (deck.CONTROL) ui(); }, 1000);
-  const freeLabel = b => { b.textContent = t().free(S.free); b.setAttribute('aria-checked', S.free); b.classList.toggle('pri', S.free); b.disabled = !S.ok; };
+  const freeLabel = b => { b.textContent = t().free(S.free); b.setAttribute('aria-checked', S.free); b.classList.toggle('pri', S.free); b.disabled = !S.ok || (deck.CONTROL && !S.hold); };
   let bFree = null, cstat = null;
   if (deck.CONTROL) {                                                     // the control page's bar: connection and the switch, nothing to manage or edit
     cstat = Object.assign(document.createElement('span'), {className: 'cstat'}); bFree = Object.assign(document.createElement('button'), {type: 'button', className: 'tbtn', id: 'bFree'}); bFree.setAttribute('role', 'switch');
@@ -184,7 +187,7 @@ export async function initRemote(deck, {reload} = {}) {
   function ui() {
     const x = t();
     if (deck.MODE === 'screen') { if (S.dead) return; const el = $('sstat'); el.hidden = false; el.textContent = S.room ? (S.ok ? x.sOk : (S.retry > 1000 ? x.lost : x.sWait)) : x.sLocal; el.style.opacity = 1; clearTimeout(ui.h); if (!S.room || S.ok) ui.h = setTimeout(() => el.style.opacity = 0, 4000); return; }
-    if (deck.CONTROL) { cstat.textContent = !S.ok ? (S.retry > 1000 ? x.lost : x.conn) : S.exp > Date.now() ? x.views(S.views, S.free) : x.sDead[0]; freeLabel(bFree); return; }
+    if (deck.CONTROL) { cstat.textContent = !S.ok ? (S.retry > 1000 ? x.lost : x.conn) : !S.hold ? x.other : S.exp > Date.now() ? x.views(S.views, S.free) : x.sDead[0]; freeLabel(bFree); bFree.hidden = S.ok && !S.hold; return; }
     const b = $('bPresent'); b.hidden = !(CFG.public || ADMIN || S.room); b.textContent = S.room ? `● ${S.room}` : x.present; b.classList.toggle('on', !!S.room);
     const pn = $('ppanel'); pn.setAttribute('aria-label', x.title); if (pn.hidden || !S.room) return;
     const sig = [x.title, S.room, !!S.fp].join('|'); if (PANEL.sig !== sig) { PANEL.sig = sig; renderPanel(); } else updatePanel();
@@ -209,7 +212,7 @@ export async function initRemote(deck, {reload} = {}) {
     let idle = 0; const wake = () => { document.body.classList.remove('idle'); clearTimeout(idle); idle = setTimeout(() => document.body.classList.add('idle'), 2500); }; addEventListener('mousemove', wake); wake();
   } else {
     const r = (QS.get('room') || '').toUpperCase(), k = QS.get('key') || '';
-    if (deck.CONTROL) { S.room = r; S.key = k; S.role = 'ctrl'; connect(); ui(); return; }                                // control link
+    if (deck.CONTROL) { history.scrollRestoration = 'manual'; S.room = r; S.key = k; S.role = 'ctrl'; connect(); ui(); return; }                                // control link
     if (r) { const q = new URL(location.href); q.searchParams.delete('room'); q.searchParams.delete('key'); history.replaceState(null, '', q); TAB.set(true); }      // an editing page's address from before the control page was a page of its own
     if (TAB.get()) startPresent(true);
     if ((k && !r) || ADMIN) {                                                                                                  // admin link (private mode)
