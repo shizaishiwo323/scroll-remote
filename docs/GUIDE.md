@@ -68,13 +68,15 @@ To do without a second key, give the site a `VIEW_KEY` ([below](#only-for-people
 | To | Do |
 |---|---|
 | Change a text or formula on the stage | Select it, double-click, edit in the panel next to it; the stage follows as you type; Enter confirms |
-| Move, resize, recolour, delete | Drag (or arrow keys); A− / A+ and the colour dots in the panel; Delete |
+| Move, resize, recolour, delete | Drag (or arrow keys); A− / A+ and the colour dots in the panel; Delete. With Shift held a drag goes in a straight line, sideways or up and down |
+| Work on a small spot | Magnify the view up to 8 times: Ctrl / ⌘ + wheel at that spot, − / + in the toolbar, or Ctrl / ⌘ + plus / minus with the mouse on the stage. The wheel (Shift: sideways), space + drag or the middle mouse button then move the view, and an arrow key moves by 1 unit instead of 2. "100%", Ctrl / ⌘ + 0 or Esc goes back. Only your own view changes, nothing is saved |
+| Change the form of an arrow, line, box or curve | Select it, whether it was added here or comes from `scenes.js`. Lines and arrows have a dot at each end: drag it to change length and direction (Shift: 15° steps). Everything else has squares around it: a side changes the width or height, a corner both (Shift: same proportions). The two buttons with a thin and a thick line in the panel change the line width; arrow heads grow along. "Restore" goes back |
 | Long text | Wraps by itself and is never wider than the stage; the handle at the lower right sets another width, "Auto width" goes back. Nothing can be dragged off the stage |
-| Several items at once | Press on an empty spot of the stage and drag a frame around them, then drag or delete them together. Shift + click adds or removes one, Ctrl / ⌘ + A selects all, Esc none |
+| Several items at once | Press on an empty spot of the stage and drag a frame around them, then drag or delete them together. Ctrl / ⌘ + click (or Shift + click) adds or removes one; with Ctrl still held you can drag right away and all move, Ctrl / ⌘ + A selects all, Esc none |
 | Copy, cut, paste | Ctrl / ⌘ + C, X, V (D duplicates), or the buttons in the panel and the toolbar. Go to any page and paste: on another page the items land at the same place, on the same page a little to the side. Texts and formulas stay editable; drawn shapes and the 3D model are pasted as one picture of the place they cover. Text copied from elsewhere becomes a new text |
 | Add something | Toolbar: text, formula (needs MathJax), picture (or paste one), box, arrow, cover. Boxes, arrows and covers are drawn as you drag; a selected arrow has a dot at each end to move its start or its tip (Shift: 15° steps). Each new item can be limited to a range of steps |
 | Find & replace | Toolbar or Ctrl+F / Ctrl+H: in the narration (steps, titles, opening), on the stage (texts and formulas of all pages) or in both. Click a result to go there; replace one or all, one Undo step |
-| Axes, curves, bars, arrows, dots, 3D models | Click on the line or shape (or frame it): they can be moved and deleted. "Select the whole chart" takes an axis with its labels and curves |
+| Axes, curves, bars, arrows, dots, 3D models | Click on the line or shape (or frame it): they can be moved and deleted, and all but 3D models reshaped. "Select the whole chart" takes an axis with its labels and curves |
 | Narration, titles | Click on the left and type; below each step and page are buttons to add, delete and move |
 | Change your mind | Undo / redo; "Changes" restores single edits or loads one of the last 40 versions |
 | See what changed | "Changes" has four tabs, newest first: **Current** (every change in the edit document), **Annotations** (those not yet handled, and every round the AI assistant handled, with what it asked for), **Edits** (every time of editing on the page and every round of changes by the AI assistant) and **Earlier versions**. "Details" shows each changed step before and after, side by side; titles and narration below them, red = gone, green = new |
@@ -84,13 +86,13 @@ Changes save themselves about a second after the last one (never in the middle o
 
 **Back to what you changed.** "‹ Previous / Next ›" in the toolbar (keys `[` `]`) go through the steps you changed in the order of time, starting with the latest, and select what was changed there. "2 / 7" between them is the place you are at; click it for the list of all changes with step and time, "Show" goes there. When you start editing or annotating again, a message names the step you stopped at and takes you there. Annotation mode counts annotations only. Times and places are kept in the document (`trail`), so they are the same on every device; older changes have no time and come first.
 
-**Same look again.** A new text, formula, box or arrow starts with the size, colour and weight you gave the last one. Editing and annotating each remember their own, in this browser. The button of the tool in use is filled.
+**Same look again.** A new text, formula, box or arrow starts with the size, colour, weight and line width you gave the last one. Editing and annotating each remember their own, in this browser. The button of the tool in use is filled.
 
 **Where edits live.** The Worker's `Doc` Durable Object holds one edit document (format: top of [`doc.js`](../public/js/doc.js)) that says which source text on which page became what. It is laid over `scenes.js` when the deck is shown; the code itself does not change. If you later change a source text in the code (or the place, size or colour of a shape), web edits of it no longer apply and are flagged under "Changes"; all others keep working. Numbers that run with an animation appear as `{1}` `{2}`; keep them when you edit the words around them.
 
 **Without the Worker.** With `python -m http.server` on your own computer the "Edit" button works right away and edits stay in that browser. "Export" gives `doc.json`; put it into `public/` to publish it with the site.
 
-**Scene code.** Draw text with `d.text` and formulas with `d.math`; text painted directly with `d.g.fillText` can be moved and deleted but not rewritten. What is drawn between one `g.save()` and its `g.restore()` counts as one shape, outside of them every stroke or fill is a shape of its own ([`shapes.js`](../public/js/shapes.js)).
+**Scene code.** Draw text with `d.text` and formulas with `d.math`; text painted directly with `d.g.fillText` can be moved, stretched and deleted but not rewritten. What is drawn between one `g.save()` and its `g.restore()` counts as one shape, outside of them every stroke or fill is a shape of its own ([`shapes.js`](../public/js/shapes.js)). An arrow gets its two end dots when the line is drawn first (one `moveTo`, one `lineTo`) and the head after it, inside the same `g.save()` … `g.restore()`; three separate lines of equal colour and width work too.
 
 ### Annotations for an AI assistant
 

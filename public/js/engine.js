@@ -197,12 +197,12 @@ export function createDeck({scenes, i18n, doc}) {
       const keep = () => { [ox, oy] = inside(box); g.translate(ox, oy); box = [box[0] + ox, box[1] + oy, box[2] + ox, box[3] + oy]; };       // nothing is drawn out of sight
       g.save(); g.globalAlpha = a; g.setLineDash([]); if (b.type === 'arrow') box = [Math.min(b.x, b.x + b.w), Math.min(b.y, b.y + b.h), Math.max(b.x, b.x + b.w), Math.max(b.y, b.y + b.h)]; if (b.type !== 'math' && b.type !== 'text') keep();
       if (b.type === 'mask') { g.fillStyle = b.c || BG; g.fillRect(b.x, b.y, b.w, b.h); }
-      else if (b.type === 'box') { g.beginPath(); g.roundRect(b.x, b.y, b.w, b.h, 14); g.fillStyle = b.c; g.globalAlpha = a * .1; g.fill(); g.globalAlpha = a; g.strokeStyle = b.c; g.lineWidth = 3; g.stroke(); }
+      else if (b.type === 'box') { g.beginPath(); g.roundRect(b.x, b.y, b.w, b.h, 14); g.fillStyle = b.c; g.globalAlpha = a * .1; g.fill(); g.globalAlpha = a; g.strokeStyle = b.c; g.lineWidth = 3 * (b.lw || 1); g.stroke(); }
       else if (b.type === 'arrow') {
-        const x1 = b.x + b.w, y1 = b.y + b.h, t = Math.atan2(b.h, b.w), q = 24; g.strokeStyle = g.fillStyle = b.c; g.lineWidth = 6; g.lineCap = 'round';
+        const x1 = b.x + b.w, y1 = b.y + b.h, t = Math.atan2(b.h, b.w), z = b.lw || 1, q = 24 * z; g.strokeStyle = g.fillStyle = b.c; g.lineWidth = 6 * z; g.lineCap = 'round';
         g.beginPath(); g.moveTo(b.x, b.y); g.lineTo(x1 - Math.cos(t) * q * .7, y1 - Math.sin(t) * q * .7); g.stroke();
         g.beginPath(); g.moveTo(x1, y1); g.lineTo(x1 - Math.cos(t - .45) * q, y1 - Math.sin(t - .45) * q); g.lineTo(x1 - Math.cos(t + .45) * q, y1 - Math.sin(t + .45) * q); g.fill();
-        box = [box[0] - 12, box[1] - 12, box[2] + 12, box[3] + 12];
+        box = [box[0] - 12 * z, box[1] - 12 * z, box[2] + 12 * z, box[3] + 12 * z];
       } else if (b.type === 'img') {
         const show = (src, q) => { const im = pic(src); if (!im.complete || !im.naturalWidth) return false; const k = Math.min(b.w / im.naturalWidth, b.h / im.naturalHeight), w = im.naturalWidth * k, h = im.naturalHeight * k; g.globalAlpha = a * q; if (q > 0) rawDraw.call(g, im, b.x + (b.w - w) / 2, b.y + (b.h - h) / 2, w, h); return true; };
         if (!b.pics) show(b.src, 1);
@@ -514,13 +514,19 @@ export function createDeck({scenes, i18n, doc}) {
     return {g, hits};
   };
   deck.preload = list => Promise.all(list.map(s => pic(s).decode().catch(() => {})));      // pictures of added items
-  deck.size3d = (w, h) => { if (!w) return resize(); R3.setPixelRatio(1); R3.setSize(w, h, false); };       // no size: back to the size of the stage
+  deck.size3d = (w, h) => { if (!w) return resize(true); R3.setPixelRatio(1); R3.setSize(w, h, false); };       // no size: back to the size of the stage
   deck.loading = () => [...MATH.values()].some(e => e.w && !e.ok);                                           // formulas that are not there yet
 
   // ---------- render loop ----------
   let cssW = 0, dpr = 1;
-  function resize() { const r = stage.getBoundingClientRect(); cssW = r.width; dpr = Math.min(devicePixelRatio || 1, 2); R3.setPixelRatio(dpr); R3.setSize(r.width, r.height, false); ov.width = Math.round(r.width * dpr); ov.height = Math.round(r.height * dpr); }
-  new ResizeObserver(resize).observe(stage); resize();
+  // deck.zoom = how much the editor magnifies the stage; the canvas then gets more pixels, up to those of a 4K screen
+  function resize(always = false) {
+    const r = stage.getBoundingClientRect(), z = deck.zoom || 1; let q = Math.min(devicePixelRatio || 1, 2); if (z > 1) q = Math.min(q, Math.max(2 * W, r.width / z * q) / r.width);
+    if (!always && r.width === cssW && q === dpr && ov.height === Math.round(r.height * q)) return;      // setting the size of a canvas clears it
+    cssW = r.width; dpr = q; R3.setPixelRatio(dpr); R3.setSize(r.width, r.height, false); ov.width = Math.round(r.width * dpr); ov.height = Math.round(r.height * dpr);
+  }
+  deck.resize = () => resize();
+  new ResizeObserver(() => resize()).observe(stage); resize(true);
   let Gcur = 0, snap = true, prevK = -1, lastScene = null, last = performance.now(), clock = 0, fadeT = 1;
   const boxOf = o => {                              // where a 3D object is on the stage
     const b = new THREE.Box3().setFromObject(o), q = [1e9, 1e9, -1e9, -1e9]; if (b.isEmpty()) return [0, 0, 0, 0];

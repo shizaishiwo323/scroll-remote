@@ -11,9 +11,9 @@
 //     steps:  [{j, src, text, hide}],                       // changed narration steps of a page from scenes.js
 //     add:    [{id, after, text}],                          // narration steps added after step uid `after`
 //     edits:  [{id, kind, src, at, dyn, text, hide, dx, dy, k, c, w, n},   // changed stage items (kind: text | math | img)
-//              {id, kind: 'shape', s, hide, dx, dy, n},             // … a shape, recognised by its look s (see shapes.js)
+//              {id, kind: 'shape', s, hide, dx, dy, sx, sy, ln, lw, n},      // … a shape, recognised by its look s; size, ends, line width: see shapes.js
 //              {id, kind: 'gl', src: '3d', hide, dx, dy, n}],       // … the 3D model. Equal n = changed in one go
-//     blocks: [{id, type, x, y, w, h, text, src, s, c, b, al, from, until}]}}}   // stage items added on the web; those of a page
+//     blocks: [{id, type, x, y, w, h, text, src, s, c, b, al, lw, from, until}]}}}   // stage items added on the web (lw: line width of a box or an arrow, 1 = normal); those of a page
 //              // pasted from another deck (carry.js) may have fw (font weight), f (font), pics: {<step uid>: src} (a picture per step), own: 1 (came with the page)
 // Every text is a string, or {zh, en} when its source in scenes.js is bilingual. A stage item is recognised by its
 // source text, not by its position in the code, so editing scenes.js later only detaches the edits of changed texts.

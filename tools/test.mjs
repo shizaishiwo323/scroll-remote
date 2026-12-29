@@ -1,7 +1,7 @@
 // node tools/test.mjs — checks of the edit document (public/js/doc.js), of recognising shapes (public/js/shapes.js) and of the PowerPoint file (public/js/ooxml.js)
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {dots, flatten, inkDist, matches, signature} from '../public/js/shapes.js';
+import {bend, dots, flatten, inkDist, lineOf, matches, frameBox, setLine, signature, unLine, warpOf} from '../public/js/shapes.js';
 import {blockRange, buildView, clipPages, editText, findEdit, hidePages, lastRound, movePages, notedPages, recsOf, outline, outlineHtml, outlineMd, pageOrder, pastePages, setL, toDyn} from '../public/js/doc.js';
 import {notesOf, pack, plain, timing} from '../public/js/ooxml.js';
 
@@ -75,6 +75,26 @@ test('shapes: many equal dots make one record', () => {
   const P = Array.from({length: 40}, (_, i) => shape(i * 20, i * 7, {w: 8, h: 8})), W = film(10, () => [...P, shape(5, 500, {w: 8, h: 8})]), s = dots(P, .5, W);
   assert.ok(P.every(h => matches(s, h.look, .5))); assert.ok(!matches(s, look(5, 500, {w: 8, h: 8}), .5)); assert.equal(dots(P.slice(0, 5), .5, W), null);
 });
+const close = (a, b, tol = .05) => a.flat(9).forEach((v, i) => assert.ok(Math.abs(v - b.flat(9)[i]) < tol, `${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`)), ink = (subs, fill = false) => ({fill, subs, dx: 0, dy: 0, pad: 2});
+const shaft = [[100, 100], [276, 100]], tipOf = [[300, 100], [274, 112], [274, 88]], arrowInk = [ink([shaft]), ink([tipOf], true)];
+test('shapes: a line and an arrow are told from other drawings', () => {
+  const l = lineOf(arrowInk); close([l.a, l.b, l.h], [[100, 100], [300, 100], [0, 24]]); assert.equal(l.plain, false); assert.equal(lineOf([ink([shaft])]).plain, true);
+  assert.equal(lineOf([ink([[[0, 0], [0, 100], [100, 100]]])]), null); assert.equal(lineOf([ink([shaft], true)]), null);                                 // a bent line, a filled shape
+  assert.equal(lineOf([ink([[[0, 10], [20, 10]], [[10, 0], [10, 20]]])]), null); assert.equal(lineOf([ink([shaft, [[100, 300], [276, 300]]])]), null);      // a plus sign, two lines
+  const short = lineOf([ink([[[0, 0], [10, 0]]]), ink([[[34, 0], [8, 12], [8, -12]]], true)]); close([short.a, short.b], [[0, 0], [34, 0]]);
+});
+test('shapes: an arrow with another end keeps its head; thicker; one that grows still grows', () => {
+  const l = lineOf(arrowInk), e = {}; setLine(e, l.a, l.b, [100, 100], [100, 500], l.h); const go = (E, L) => { const W = warpOf(E, {subs: [L], at: L[0]}); return [W.line(L, true), W.line(tipOf, false)]; };
+  close(go(e, shaft), [[[100, 100], [100, 476]], [[100, 500], [88, 474], [112, 474]]]); const seen = go(e, shaft); close(unLine(e, [100, 100], [100, 500]), [[100, 100], [300, 100]]);
+  close(Object.values(lineOf([ink([seen[0]]), ink([seen[1]], true)])).slice(0, 2), [[100, 100], [100, 500]]);
+  close(go({...e, lw: 2}, shaft), [[[100, 100], [100, 452]], [[100, 500], [76, 448], [124, 448]]]);
+  close(go(e, [[100, 100], [176, 100]])[0], [[100, 100], [100, 276]]);                                                                                 // drawn half as long: half as long here
+  close(bend([0, 0], [9, 0], [5, 5], [5, 5])([[0, 0], [9, 0]], true), [[5, 5], [5, 5]]); assert.equal(warpOf({ln: e.ln}, {subs: [[[1, 1], [2, 2], [3, 3]]], at: [1, 1]}), null);
+});
+test('shapes: stretched from its first point', () => {
+  const q = {subs: [[[10, 20], [110, 20]]], at: [10, 20]}; assert.equal(warpOf({dx: 5}, q), null); assert.equal(warpOf(null, q), null); assert.deepEqual(warpOf({sx: 2, sy: .5, dx: 5}, q).to([110, 40]), [215, 30]);
+  assert.deepEqual(frameBox({ink: [{fill: false, subs: [[[0, 0], [10, 5]]], dx: 3, dy: 1, pad: 9}]}), [3, 1, 13, 6]);
+});
 // ---------- annotations (tools/annotations.mjs) ----------
 import {describeNotes} from './annotations.mjs';
 test('annotations in words: added, moved and deleted items, narration, new pages, order', () => {
@@ -89,6 +109,9 @@ test('annotations in words: added, moved and deleted items, narration, new pages
   assert.ok(by('A').includes('把讲稿「a0」改成「new a0」')); assert.ok(by('A').some(s => s.startsWith('加文字「这里改成红色」，左上角 (100, 200)')));
   assert.match(by('p1')[0], /新加一页，标题「P」，讲稿：「say」/);
   assert.deepEqual(describeNotes(base, base), []);
+  const say = e => describeNotes({}, {scenes: {A: {edits: [{id: 'q', kind: 'shape', s: {c: ['#ff0000'], t: [[10, 20]]}, ...e}]}}})[0].items;
+  assert.deepEqual(say({sx: 1.5, lw: 2, dx: -30}), ['把一个图形（颜色 #ff0000，起点约 (10, 20)）改成：宽度为原来的 1.5 倍，线粗为原来的 2 倍，起点偏移 (-30, 0)']);
+  assert.deepEqual(say({ln: {m: [0, 2], h: [0, 24]}}), ['把一条线或箭头（颜色 #ff0000，起点约 (10, 20)）改成：长度为原来的 2 倍，方向顺时针转 90°']); assert.match(say({dx: 4})[0], /偏移 \(4, 0\) 的地方/);
 });
 test('a page from another deck: its items come with it, only what is added afterwards is an annotation; a picture per step', () => {
   const doc = {}, clip = [{page: {title: 'X', steps: [{id: 's0', text: 'one'}, {id: 's1', text: 'two'}]}, ed: {blocks: [{id: 'c0', own: 1, type: 'img', x: 0, y: 0, w: 9, h: 9, src: 'api/asset/1', pics: {s0: 'api/asset/1', s1: 'api/asset/2'}}, {id: 'c1', own: 1, type: 'text', x: 5, y: 5, text: 'label', from: 's1'}]}}];

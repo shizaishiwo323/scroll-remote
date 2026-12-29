@@ -9,10 +9,10 @@ const Q = v => `「${L(v).replace(/\s+/g, ' ').trim()}」`;
 const J = JSON.stringify, byId = A => new Map((A || []).map(x => [x.id, x]));
 const KIND = {text: '文字', math: '公式', img: '图片', box: '方框', arrow: '箭头', mask: '遮挡'};
 const where = b => b.type === 'arrow' ? `从 (${b.x}, ${b.y}) 指向 (${b.x + b.w}, ${b.y + b.h})` : `左上角 (${b.x}, ${b.y})` + (b.w ? `，宽 ${b.w}` : '') + (b.h ? `，高 ${b.h}` : '');
-const look = b => [b.s && b.type !== 'img' ? `字号 ${b.s}` : '', b.c ? `颜色 ${b.c}` : '', b.b ? '加粗' : ''].filter(Boolean).join('，');
+const look = b => [b.s && b.type !== 'img' ? `字号 ${b.s}` : '', b.c ? `颜色 ${b.c}` : '', b.lw ? `线粗为默认的 ${b.lw} 倍` : '', b.b ? '加粗' : ''].filter(Boolean).join('，');
 function what(e) {
   if (e.kind === 'gl') return '3D 模型';
-  if (e.kind === 'shape') { const s = e.s || {}, p = (s.t || []).find(Boolean) || (s.r ? [s.r[0], s.r[1]] : null), c = s.c && s.c[0]; return '一个图形' + (p || c ? `（${[c ? '颜色 ' + c : '', p ? `起点约 (${Math.round(p[0])}, ${Math.round(p[1])})` : ''].filter(Boolean).join('，')}）` : ''); }
+  if (e.kind === 'shape') { const s = e.s || {}, p = (s.t || []).find(Boolean) || (s.r ? [s.r[0], s.r[1]] : null), c = s.c && s.c[0]; return (e.ln ? '一条线或箭头' : '一个图形') + (p || c ? `（${[c ? '颜色 ' + c : '', p ? `起点约 (${Math.round(p[0])}, ${Math.round(p[1])})` : ''].filter(Boolean).join('，')}）` : ''); }
   return (KIND[e.kind] || e.kind) + Q(e.src);
 }
 // one stage item that was changed: e = now, a = before (or undefined)
@@ -20,7 +20,12 @@ function editSays(e, a = {}) {
   const w = what(e), out = [];
   if (e.hide && !a.hide) return [`删掉${w}`]; if (!e.hide && a.hide) out.push(`恢复${w}`); if (e.hide) return out;
   if (J(e.text) !== J(a.text)) out.push(e.text == null ? `${w}的文字恢复原样` : `把${w}改成${Q(e.text)}`);
-  if ((e.dx || 0) !== (a.dx || 0) || (e.dy || 0) !== (a.dy || 0)) out.push(`把${w}移到原位置偏移 (${e.dx || 0}, ${e.dy || 0}) 的地方`);
+  const form = x => J([x.sx || 1, x.sy || 1, x.lw || 1, x.ln ? x.ln.m : [1, 0]]), r2 = v => Math.round(v * 100) / 100;
+  if (form(e) !== form(a)) {                                                 // another size, direction or line width: how it is now, compared with scenes.js
+    const [p, q] = e.ln ? e.ln.m : [1, 0], turn = Math.round(Math.atan2(q, p) * 180 / Math.PI), L = [];
+    if (e.ln) L.push(`长度为原来的 ${r2(Math.hypot(p, q))} 倍`, turn ? `方向${turn > 0 ? '顺' : '逆'}时针转 ${Math.abs(turn)}°` : ''); else L.push(e.sx ? `宽度为原来的 ${r2(e.sx)} 倍` : '', e.sy ? `高度为原来的 ${r2(e.sy)} 倍` : '');
+    L.push(e.lw ? `线粗为原来的 ${r2(e.lw)} 倍` : '', e.dx || e.dy ? `起点偏移 (${Math.round(e.dx || 0)}, ${Math.round(e.dy || 0)})` : ''); out.push(`把${w}改成：${L.filter(Boolean).join('，') || '原来的大小和方向'}`);
+  } else if ((e.dx || 0) !== (a.dx || 0) || (e.dy || 0) !== (a.dy || 0)) out.push(`把${w}移到原位置偏移 (${e.dx || 0}, ${e.dy || 0}) 的地方`);
   if ((e.k || 1) !== (a.k || 1)) out.push(`把${w}${(e.k || 1) > 1 ? '放大' : '缩小'}到原来的 ${e.k || 1} 倍`);
   if (e.c !== a.c && e.c) out.push(`把${w}的颜色改成 ${e.c}`);
   if (e.w !== a.w && e.w) out.push(`把${w}的宽度设为 ${e.w}`);

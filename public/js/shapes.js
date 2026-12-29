@@ -2,7 +2,9 @@
 // They have no text to be recognised by, so a shape is recognised by what its first stroke or fill looks like: operation,
 // colour, line width, size and place. Everything painted between one g.save() and its g.restore() is one shape (an axis
 // with its grid, an arrow with its head); outside of save / restore every paint call is a shape of its own.
-//   edit = {id, kind: 'shape', s: signature, hide, dx, dy}
+//   edit = {id, kind: 'shape', s: signature, hide, dx, dy, sx, sy, ln, lw}
+//   sx, sy = stretched, measured from its first point; lines keep their width and round corners their radius. ln = a straight line or an arrow
+//   with another length and direction (see setLine). lw = its lines are this many times as thick.
 //   signature = {o: operation, c: [colours] | null, l: line width, t: [[x, y], …] path of its first point (null = a jump), w: [min, max],
 //                h: [min, max], p: [from, to] progress}; instead of t: r = region [x0, y0, x1, y1] of a swarm of moving dots,
 //                q = [x, y, x, y, …] many equal dots that were changed in one go
@@ -41,6 +43,52 @@ export function flatten(runs, unit = 1) {
   return subs.length ? {subs, box, at} : null;
 }
 
+// ---------- a new form for a shape ----------
+const mul = (a, b) => [a[0] * b[0] - a[1] * b[1], a[0] * b[1] + a[1] * b[0]], div = (a, b) => { const q = b[0] * b[0] + b[1] * b[1] || 1; return [(a[0] * b[0] + a[1] * b[1]) / q, (a[1] * b[0] - a[0] * b[1]) / q]; }, sub = (a, b) => [a[0] - b[0], a[1] - b[1]];
+// Where the parts of a line or an arrow from a to b go when it runs from A to B. → (points, main) → points: of the line itself (main) each end follows
+// its own; a head goes with the end it is at, without being stretched. w = how much larger the heads get.
+export function bend(a, b, A, B, w = 1) {
+  const v = sub(b, a), V = sub(B, A), n = Math.hypot(...v), N = Math.hypot(...V), q = n && N ? div([V[0] / N, V[1] / N], [v[0] / n, v[1] / n]) : [1, 0], far = (L, p) => Math.min(...L.map(k => Math.hypot(...sub(k, p))));
+  const go = (p, tip) => { const d = mul(sub(p, tip ? b : a), q), o = tip ? B : A; return [o[0] + d[0] * w, o[1] + d[1] * w]; };
+  return (L, main) => { const tip = !main && far(L, b) < far(L, a); return L.map((p, i) => go(p, main ? i > 0 : tip)); };
+}
+// Is this a straight line, with or without heads? ink = [{fill, subs, dx, dy}] as in a hit. → {a, b, h, plain} or null: a, b = its two ends, the
+// tips of the heads included; h = how far the heads stand out over the line itself at each end; plain = no heads. k = how much larger the heads were made
+export function lineOf(ink, k = 1) {
+  const first = ink && ink[0]; if (!first || first.fill || !first.subs.length || first.subs[0].length !== 2) return null;
+  const on = (k, p) => [p[0] + k.dx, p[1] + k.dy], [a, b] = first.subs[0].map(p => on(first, p)), v = sub(b, a), n = Math.hypot(...v); if (n < 1) return null;
+  const e = [v[0] / n, v[1] / n]; let h0 = 0, h1 = 0, more = 0;
+  for (const i of ink) for (const L of i.subs) {
+    if (L === first.subs[0]) continue; more++;
+    const P = L.map(q => on(i, q)), at = P.map(p => { const [x, y] = sub(p, a); return [x * e[0] + y * e[1], Math.abs(y * e[0] - x * e[1])]; });      // along the line, away from it
+    const tip = at.some(([u, w]) => w < 3 && u > n - 2), tail = at.some(([u, w]) => w < 3 && u < 2); if (!tip && !tail) return null;      // a head has a point on the line, at or beyond its end
+    if (P.some(p => Math.hypot(...sub(p, tip ? b : a)) > 80 * k)) return null;
+    for (const [u] of at) { h0 = Math.max(h0, tip ? 0 : -u); h1 = Math.max(h1, tip ? u - n : 0); }
+  }
+  return {a: [a[0] - e[0] * h0, a[1] - e[1] * h0], b: [b[0] + e[0] * h1, b[1] + e[1] * h1], h: [h0, h1], plain: !more};
+}
+// The edit that makes a line or an arrow, drawn by scenes.js from a0 to b0, run from A to B. Its length and direction are kept in proportion to
+// what is drawn, so that one that grows or turns with the animation still does.
+export function setLine(e, a0, b0, A, B, h) {
+  const r = (v, k) => Math.round(v * k) / k; e.dx = r(A[0] - a0[0], 10); e.dy = r(A[1] - a0[1], 10); e.ln = {m: div(sub(B, A), sub(b0, a0)).map(v => r(v, 1e5)), h: h.map(v => r(v, 100))};
+}
+// where scenes.js draws the line that is seen from a to b with edit e (the reverse of setLine)
+export function unLine(e, a, b) { const a0 = sub(a, [e && e.dx || 0, e && e.dy || 0]), v = e && e.ln ? div(sub(b, a), e.ln.m) : sub(b, a); return [a0, [a0[0] + v[0], a0[1] + v[1]]]; }
+// how an edit changes the points of a shape; q = the geometry of its first paint call. → null: it is only moved; {line}: see bend; {to: point → point, box: [sx, sy, tx, ty]}
+export function warpOf(e, q) {
+  if (!e) return null; const dx = e.dx || 0, dy = e.dy || 0;
+  if (e.ln) {
+    const L = q.subs[0]; if (L.length !== 2) return null; const [a, b] = L, v = sub(b, a), n = Math.hypot(...v); if (!n) return null;
+    const [h0, h1] = e.ln.h, u = [v[0] / n, v[1] / n], a0 = [a[0] - u[0] * h0, a[1] - u[1] * h0], b0 = [b[0] + u[0] * h1, b[1] + u[1] * h1], A = [a0[0] + dx, a0[1] + dy], V = mul(sub(b0, a0), e.ln.m);
+    return {line: bend(a0, b0, A, [A[0] + V[0], A[1] + V[1]], e.lw || 1), box: null};
+  }
+  const sx = e.sx || 1, sy = e.sy || 1; if (sx === 1 && sy === 1) return null;
+  const tx = q.at[0] * (1 - sx) + dx, ty = q.at[1] * (1 - sy) + dy; return {to: p => [p[0] * sx + tx, p[1] * sy + ty], box: [sx, sy, tx, ty]};
+}
+const around = subs => { const b = [1e9, 1e9, -1e9, -1e9]; for (const L of subs) for (const [x, y] of L) { if (x < b[0]) b[0] = x; if (y < b[1]) b[1] = y; if (x > b[2]) b[2] = x; if (y > b[3]) b[3] = y; } return b; };
+// the box around a drawn shape as it is seen, without the width of its lines
+export const frameBox = h => around(h.ink.flatMap(k => k.subs.map(L => k.dx || k.dy ? L.map(p => [p[0] + k.dx, p[1] + k.dy]) : L)));
+
 // ---------- recognising ----------
 const segDist = (x, y, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], q = dx * dx + dy * dy, t = q ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / q)) : 0; return Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy); };
 export const lineDist = (x, y, L) => { if (L.length === 1) return Math.hypot(x - L[0][0], y - L[0][1]); let r = 1e9; for (let i = 1; i < L.length; i++) if (L[i] && L[i - 1]) r = Math.min(r, segDist(x, y, L[i - 1], L[i])); return r; };
@@ -77,31 +125,54 @@ export function watch(g, d) {
     raw('setTransform').call(g, t.a, t.b, t.c, t.d, t.e + ox, t.f + oy); try { fn(); } finally { raw('restore').call(g); }
   }
   const trim = b => { b = [...b]; for (const c of clips()) if (c.box) { b[0] = Math.max(b[0], c.box[0]); b[1] = Math.max(b[1], c.box[1]); b[2] = Math.min(b[2], c.box[2]); b[3] = Math.min(b[3], c.box[3]); } return b; };
-  // the current path as a Path2D, in the units of transform `to`
-  const path = to => {
-    const P = new Path2D();
-    for (const r of runs) {
-      const same = sameM(r.m, to), q = same ? P : new Path2D(); for (const [n, a] of r.c) q[n](...a);
-      if (!same) P.addPath(q, new DOMMatrix([to.a, to.b, to.c, to.d, to.e, to.f]).inverse().multiply(new DOMMatrix([r.m.a, r.m.b, r.m.c, r.m.d, r.m.e, r.m.f])));
+  const M = t => new DOMMatrix([t.a, t.b, t.c, t.d, t.e, t.f]);
+  // the current path as a Path2D, in the units of transform `to`; S = stretched by this matrix (in canvas pixels)
+  const path = (to, S = null, from = runs) => {
+    const P = new Path2D(); let back = null;
+    for (const r of from) {
+      const same = !S && sameM(r.m, to), q = same ? P : new Path2D(); if (!same) back = back || M(to).inverse();
+      for (const [n, a] of r.c) {
+        if (S && n === 'roundRect' && !r.m.b && !r.m.c) {                       // round corners stay round
+          const k = new Path2D(); k.roundRect(S.a * a[0] + ((S.a - 1) * r.m.e + S.e) / r.m.a, S.d * a[1] + ((S.d - 1) * r.m.f + S.f) / r.m.d, S.a * a[2], S.d * a[3], ...a.slice(4)); P.addPath(k, back.multiply(M(r.m)));
+        } else q[n](...a);
+      }
+      if (!same) P.addPath(q, S ? back.multiply(S).multiply(M(r.m)) : back.multiply(M(r.m)));
     }
     return P;
   };
-  function paint(o, geo, draw) {                                                // draw(moved): the real paint call
-    const f = top(), root = stack.length === 1; let G = root ? null : f.G, q = null;
+  // paints a shape in its new form W (warpOf); subs = a line or an arrow as it is now; c = the path as commands, null = something that is not a path: text, picture
+  function form(W, subs, o, c, draw, rule) {
+    if (d.dry) return; const t = mat(), line = /^[sq]$/.test(o), B = W.box, set = m => raw('setTransform').call(g, m.a, m.b, m.c, m.d, m.e, m.f), ink = P => line ? raw('stroke').call(g, P) : raw('fill').call(g, P, rule || 'nonzero'); raw('save').call(g);
+    try {
+      if (!B) {                                                                 // a line or an arrow
+        const P = new Path2D(), dev = new Path2D(); for (const L of subs) { const z = L.length > 2 && L[0][0] === L[L.length - 1][0] && L[0][1] === L[L.length - 1][1]; (z ? L.slice(0, -1) : L).forEach(([x, y], i) => dev[i ? 'lineTo' : 'moveTo'](x * unit, y * unit)); if (z) dev.closePath(); }
+        P.addPath(dev, M(t).inverse()); ink(P); return;
+      }
+      const S = new DOMMatrix([B[0], 0, 0, B[1], B[2] * unit, B[3] * unit]); for (const k of clips()) { set(S); raw('clip').call(g, k.path, k.rule); }
+      if (c && (line || typeof g.fillStyle === 'string')) { set(t); ink(path(t, S, c)); } else { set(S.multiply(M(t))); draw(true); }      // a gradient is stretched along
+    } finally { raw('restore').call(g); }
+  }
+  function paint(o, geo, draw, cmds = null, rule = null) {                      // draw(moved): the real paint call; cmds: its path as commands
+    const f = top(), root = stack.length === 1; let G = root ? null : f.G, q = null; const first = !G;
     if (!G) {
       q = geo(); if (!q) return put(() => draw(false));                         // nothing to recognise it by: drawn as it is
       const col = /^[fr]$|^t/.test(o) ? g.fillStyle : g.strokeStyle, line = /^[sq]$/.test(o), mm = mat(), zoom = Math.hypot(mm.a, mm.b) / unit;
       const look = {o, c: typeof col === 'string' ? col : '*', l: line ? +(g.lineWidth * zoom).toFixed(2) : 0, x: q.at[0], y: q.at[1], w: q.box[2] - q.box[0], h: q.box[3] - q.box[1]};
-      G = {look, e: d.ed ? findShape(d.ed, look, d.p) : null, hit: null}; if (!root) f.G = G;
+      G = {look, e: d.ed ? findShape(d.ed, look, d.p) : null, hit: null}; G.W = warpOf(G.e, q); if (!root) f.G = G;
     }
     const e = G.e; if (e && e.hide) return;
-    const dx = e && e.dx || 0, dy = e && e.dy || 0; put(() => draw(!!(dx || dy)), dx, dy);
+    const dx = e && e.dx || 0, dy = e && e.dy || 0, line = /^[sq]$/.test(o), was = g.lineWidth, wide = line && e && e.lw ? was * e.lw : was; let W = G.W; if (W) { q = q || geo(); if (!q) W = null; }
+    if (wide !== was) g.lineWidth = wide;
+    const now = W && !W.box ? q.subs.map((L, i) => W.line(L, first && !i)) : null;
+    if (W) form(W, now, o, cmds && cmds(), draw, rule); else put(() => draw(!!(dx || dy)), dx, dy);
+    if (wide !== was) g.lineWidth = was;
     if (!d.hits) return;
-    q = q || geo(); if (!q) return; const pad = /^[sq]$/.test(o) ? g.lineWidth * Math.hypot(mat().a, mat().b) / unit / 2 : 0, b = trim([q.box[0] - pad, q.box[1] - pad, q.box[2] + pad, q.box[3] + pad]);
+    q = q || geo(); if (!q) return; const pad = line ? wide * Math.hypot(mat().a, mat().b) / unit / 2 : 0; let b = W && !W.box ? q.box : trim(W ? q.box : [q.box[0] - pad, q.box[1] - pad, q.box[2] + pad, q.box[3] + pad]), subs = q.subs;
     if (b[2] < b[0] || b[3] < b[1]) return;
+    if (W) { subs = now || subs.map(L => L.map(W.to)); b = around(W.box ? [[W.to([b[0], b[1]]), W.to([b[2], b[3]])]] : subs); b = [b[0] - pad - dx, b[1] - pad - dy, b[2] + pad - dx, b[3] + pad - dy]; }
     let h = G.hit; if (!h) { h = G.hit = {kind: 'shape', src: o, look: G.look, e, at: [G.look.x, G.look.y], box: [1e9, 1e9, -1e9, -1e9], ink: [], n: 0, a: 0, scope: d.scope}; d.hits.push(h); }
     h.n++; h.a = Math.max(h.a, g.globalAlpha); h.box = [Math.min(h.box[0], b[0] + dx), Math.min(h.box[1], b[1] + dy), Math.max(h.box[2], b[2] + dx), Math.max(h.box[3], b[3] + dy)];
-    if (!d.dry) h.ink.push({fill: !/^[sq]$/.test(o), subs: q.subs, dx, dy, pad});
+    if (!d.dry) h.ink.push({fill: !line, subs, dx: W ? 0 : dx, dy: W ? 0 : dy, pad});
   }
   const four = (x, y, w, h) => () => flatten([{m: mat(), c: [['rect', [x, y, w, h]]]}], unit), here = () => flatten(runs, unit), P2 = a => a instanceof Path2D;
 
@@ -115,10 +186,10 @@ export function watch(g, d) {
     const p = P2(a[0]), dev = new Path2D(), t = mat(); let box = null; if (p) dev.addPath(a[0], new DOMMatrix([t.a, t.b, t.c, t.d, t.e, t.f])); else { dev.addPath(path(ID)); const q = here(); box = q && q.box; }
     top().clips.push({path: dev, rule: (p ? a[1] : a[0]) || 'nonzero', box});
   });
-  const ink = (n, o) => wrap(n, a => paint(o, P2(a[0]) ? () => null : here, moved => moved && !P2(a[0]) ? raw(n).call(g, path(mat()), ...a) : raw(n).apply(g, a)));
+  const ink = (n, o) => wrap(n, a => paint(o, P2(a[0]) ? () => null : here, moved => moved && !P2(a[0]) ? raw(n).call(g, path(mat()), ...a) : raw(n).apply(g, a), () => runs, a[0]));
   ink('fill', 'f'); ink('stroke', 's');
-  wrap('fillRect', a => paint('r', four(...a), () => raw('fillRect').apply(g, a)));
-  wrap('strokeRect', a => paint('q', four(...a), () => raw('strokeRect').apply(g, a)));
+  wrap('fillRect', a => paint('r', four(...a), () => raw('fillRect').apply(g, a), () => [{m: mat(), c: [['rect', a]]}]));
+  wrap('strokeRect', a => paint('q', four(...a), () => raw('strokeRect').apply(g, a), () => [{m: mat(), c: [['rect', a]]}]));
   for (const n of ['fillText', 'strokeText']) wrap(n, a => paint('t' + a[0], () => { const w = raw('measureText').call(g, a[0]).width, s = parseFloat((/([\d.]+)px/.exec(g.font) || [])[1]) || 16, x = g.textAlign === 'center' ? a[1] - w / 2 : g.textAlign === 'right' ? a[1] - w : a[1]; return four(x, a[2] - s * .7, w, s * 1.3)(); }, () => raw(n).apply(g, a)));
   return {
     put, unitOf: () => unit,

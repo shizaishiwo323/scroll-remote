@@ -70,7 +70,8 @@ A talk is not a stack of slides. You want to read your notes without turning you
 </div>
 
 - Click a stage text to select it, double-click to edit, drag to move, Delete to remove. Narration and titles: click and type.
-- Drag a frame around several items to move or delete them together; copy, cut and paste them onto any page. Axes, curves and other drawn shapes can be moved and deleted too.
+- Drag a frame around several items to move or delete them together; copy, cut and paste them onto any page. Axes, curves and other drawn shapes can be moved, resized and deleted too.
+- Fine work: magnify the view up to 8 times, pull the ends of an arrow or the sides of a box, hold Shift to move in a straight line.
 - A column of page thumbnails on the left: reorder, copy and delete pages, or paste them into another deck.
 - Annotation mode: the same tools, but the changes are requests for an AI assistant and never published. A history shows every changed page before and after, like a document's revision history.
 - You decide who may edit: people with a separate edit key, or everyone who has your private link. Screen links can only ever watch.
